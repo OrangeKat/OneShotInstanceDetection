@@ -26,6 +26,7 @@ query image ────┘                           ├─ descriptor.py ─�
 | `descriptor.py` | frozen DINOv3 layers, noise-PCA debiasing, interpolation at keypoints |
 | `matcher.py` | cosine association, RANSAC homography, post-RANSAC rejection |
 | `pipeline.py` | composes the stages, applies rejection, and projects the box |
+| `adapter.py` | benchmark adapter and telemetry handoff |
 
 The components are intentionally independent. A new detector only has to return
 `Detections`; a new descriptor only has to sample descriptors at keypoints; a new
@@ -46,6 +47,31 @@ print(result.confidence, result.predicted_box)
 
 Use `pipeline.extract(image)` and `pipeline.match_features(...)` to cache the
 reference side across many queries.
+
+## Benchmark and telemetry
+
+The pipeline is registered as `osid_dinov3`:
+
+```bash
+make bench-smoke MODELS="osid_dinov3"
+make bench MODELS="osid_dinov3"
+make hpatches MODELS="osid_dinov3"
+```
+
+The benchmark adapter reports RANSAC inliers as final matches, so HPatches MMA
+is not diluted by many-to-many candidates. Each per-sample result also carries a
+`telemetry` object containing:
+
+- stage timings: reference detection/description, query detection/description,
+  association, robust geometry, rejection, and measured total
+- candidate count before RANSAC and final inlier count
+- reference cache hit or miss
+- mean and minimum inlier cosine similarity
+- box area ratio, confidence, acceptance, and rejection reason
+- descriptor and matcher configuration
+
+Use this to analyze failures by timing, rejection reason, descriptor quality, or
+candidate/inlier conversion before running the full dataset matrix.
 
 ## Current defaults
 

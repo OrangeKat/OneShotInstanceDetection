@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -37,6 +37,7 @@ class MatchResult:
         keypoint_scores1: Detector response for ``keypoints1``.
         match_count: Number of matches after the ratio test.
         inlier_count: Number of RANSAC inliers.
+        telemetry: Optional per-sample model telemetry for analysis.
     """
 
     keypoints0: np.ndarray
@@ -49,6 +50,7 @@ class MatchResult:
     inlier_mask: np.ndarray | None = None
     match_count: int = 0
     inlier_count: int = 0
+    telemetry: dict[str, object] = field(default_factory=dict)
 
 
 class FeatureMatcher(ABC):

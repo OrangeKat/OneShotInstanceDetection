@@ -10,11 +10,11 @@ model under development — that lives in [`../model/`](../model/).
 |---|---|
 | `cli.py` | argument parsing, the box and HPatches entry points, matcher construction |
 | `runner.py` | run one matcher over a manifest, produce a model report |
-| `registry.py` | `MODELS`: the eight baselines, and where a new model is registered |
+| `registry.py` | `MODELS`: eight baselines plus `osid_dinov3`, and where a new model is registered |
 | `geometry.py` | IoU, box projection through a homography, crop and image loading |
 | `metrics.py` | average precision, per-model summary (hit rate, IoU, stages, latency) |
 | `reports.py` | `results.md` and the HPatches report |
-| `serialization.py` | per-sample record → JSON |
+| `serialization.py` | per-sample record → JSON, including optional model telemetry |
 | `types.py` | `SampleResult`: one row of a report |
 | `gpu.py` | device configuration, peak memory accounting, cleanup |
 
@@ -38,3 +38,11 @@ class Model:
 
 `MatchResult` is in `matchers/base.py`. Register the class in `registry.MODELS`
 and it works in both protocols without further plumbing.
+
+## Telemetry
+
+`MatchResult` carries an optional `telemetry` dictionary. It is copied into each
+box-protocol per-sample record and each HPatches `per_pair` record, so model
+timings, rejection decisions, candidate counts, and configuration can be
+analyzed without changing the benchmark protocol or metrics. Baselines simply
+leave it empty.

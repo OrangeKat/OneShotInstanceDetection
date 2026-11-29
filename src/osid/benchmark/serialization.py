@@ -36,6 +36,7 @@ def record_dict(record: SampleResult) -> dict[str, object]:
         "center_error": record.center_error,
         "stage": record.stage,
         "hit": record.hit,
+        "telemetry": record.telemetry,
     }
 
 

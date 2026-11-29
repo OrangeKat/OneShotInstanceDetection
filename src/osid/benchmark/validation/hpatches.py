@@ -154,6 +154,7 @@ def evaluate_model(
                 "mma": pair_mma,
                 "corner_error": corner,
                 "latency_ms": latency,
+                "telemetry": result.telemetry,
             }
         )
         if progress is not None:

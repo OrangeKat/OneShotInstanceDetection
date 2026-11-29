@@ -232,7 +232,7 @@ state.
 | `src/osid/ui/` | Local pair inspector: correspondences, residuals, response maps |
 | `src/osid/benchmark/validation/` | HPatches metrics and reports |
 | `src/osid/utils/` | Manifest dataset, diagnostics, seeding, logging |
-| `src/osid/model/` | One-shot pipeline: detector, DINOv3 descriptor, cosine matcher |
+| `src/osid/model/` | One-shot pipeline: detector, DINOv3 descriptor, matcher, adapter, telemetry |
 | `scripts/` | Grouped: `data/`, `bench/`, `analysis/`, `ui/`, `env/` |
 | `docs/devnotes/` | Weekly devlogs and the results showcase |
 | `docs/rocm-setup.md` | ROCm / WSL2 setup and troubleshooting |

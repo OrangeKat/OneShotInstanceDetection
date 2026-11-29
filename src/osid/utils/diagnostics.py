@@ -107,6 +107,7 @@ def match_diagnostics(
         "homography_valid": bool(valid),
         "box_area_ratio": box_area_ratio,
         "center_error": center_error,
+        "telemetry": match.telemetry,
         "stage": failure_stage(
             match,
             box,

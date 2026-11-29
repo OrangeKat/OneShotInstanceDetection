@@ -130,6 +130,22 @@ remain unchanged.
 - A 500-candidate RANSAC cap was tested but did not consistently improve the
   hit rate, so it remains optional rather than the default.
 
+### Benchmark telemetry
+
+- The pipeline is registered as `osid_dinov3` and can be run with
+  `make bench MODELS="osid_dinov3"` and
+  `make hpatches MODELS="osid_dinov3"`.
+- The adapter reports RANSAC inliers as final matches, so HPatches MMA is not
+  diluted by many-to-many candidates. Candidate count remains in telemetry.
+- Each per-sample result now has a `telemetry` object with reference/query
+  detection and description timings, association and geometry timings,
+  rejection timing, cache hit/miss, candidate and inlier counts, mean and
+  minimum inlier similarity, box area ratio, confidence, acceptance, rejection
+  reason, and model configuration.
+- Smoke checks: 5 box samples ran at 158.6 ms p50, 836 MiB peak; a 5-sequence
+  HPatches smoke test scored MMA@3 0.947, HEA@3 1.000, median corner error
+  0.535 px.
+
 ### Rejection
 
 - Added a training-free `RejectionPolicy`: require at least 7 RANSAC inliers,

@@ -13,9 +13,10 @@ replaceable and measurable on its own.
 from __future__ import annotations
 
 import hashlib
+import time
 from collections import OrderedDict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -41,12 +42,16 @@ class ImageFeatures:
         keypoint_scores: ``(N,)`` detector confidence.
         descriptors: ``(N, D)`` L2-normalized descriptors.
         image_shape: ``(height, width)`` of the source image.
+        detect_ms: Detector time in milliseconds.
+        describe_ms: Descriptor time in milliseconds.
     """
 
     keypoints: np.ndarray
     keypoint_scores: np.ndarray
     descriptors: np.ndarray
     image_shape: tuple[int, int]
+    detect_ms: float = 0.0
+    describe_ms: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,7 @@ class PipelineResult:
         accepted: Whether the rejection policy accepted the prediction.
         rejection_reason: Rejection reason, or ``None`` when accepted.
         confidence: Detection ranking score.
+        telemetry: Per-sample stage timings and configuration for analysis.
     """
 
     keypoints0: np.ndarray
@@ -84,6 +90,7 @@ class PipelineResult:
     accepted: bool = True
     rejection_reason: str | None = None
     confidence: float = 0.0
+    telemetry: dict[str, object] = field(default_factory=dict)
 
 
 class InstancePipeline:
@@ -205,15 +212,23 @@ class InstancePipeline:
             image: RGB image.
 
         Returns:
-            Keypoints, detector scores, and descriptors.
+            Keypoints, detector scores, descriptors, and stage timings.
         """
+        start = time.perf_counter()
         detections = self.detector.detect(image)
+        detect_ms = (time.perf_counter() - start) * 1000.0
+
+        start = time.perf_counter()
         descriptors = self.descriptor.describe(image, detections.keypoints)
+        describe_ms = (time.perf_counter() - start) * 1000.0
+
         return ImageFeatures(
             keypoints=detections.keypoints,
             keypoint_scores=detections.scores,
             descriptors=descriptors,
             image_shape=image.shape[:2],
+            detect_ms=detect_ms,
+            describe_ms=describe_ms,
         )
 
     def match(self, reference: np.ndarray, query: np.ndarray) -> PipelineResult:
@@ -226,37 +241,44 @@ class InstancePipeline:
         Returns:
             Matches, homography, rejection decision, and the projected box.
         """
-        reference_features = self._get_reference_features(reference)
+        reference_features, cache_hit = self._get_reference_features(reference)
         query_features = self.extract(query)
-        return self.match_features(reference_features, query_features)
+        return self.match_features(
+            reference_features,
+            query_features,
+            reference_cache_hit=cache_hit,
+        )
 
     def clear_reference_cache(self) -> None:
         """Clear cached reference feature sets."""
         self._reference_cache.clear()
 
-    def _get_reference_features(self, reference: np.ndarray) -> ImageFeatures:
-        """Return reference features, using the LRU cache when possible.
+    def _get_reference_features(
+        self,
+        reference: np.ndarray,
+    ) -> tuple[ImageFeatures, bool]:
+        """Return reference features and whether the LRU cache was hit.
 
         Args:
             reference: RGB reference crop.
 
         Returns:
-            Cached or newly computed reference features.
+            Reference features and a cache-hit flag.
         """
         if self.reference_cache_size <= 0:
-            return self.extract(reference)
+            return self.extract(reference), False
         key = self._image_key(reference)
         cached = self._reference_cache.get(key)
         if cached is not None:
             self._reference_cache.move_to_end(key)
-            return cached
+            return cached, True
 
         features = self.extract(reference)
         self._reference_cache[key] = features
         self._reference_cache.move_to_end(key)
         if len(self._reference_cache) > self.reference_cache_size:
             self._reference_cache.popitem(last=False)
-        return features
+        return features, False
 
     def _image_key(self, image: np.ndarray) -> str:
         """Build a cheap content fingerprint for reference caching.
@@ -275,6 +297,7 @@ class InstancePipeline:
         reference_features: ImageFeatures,
         query_features: ImageFeatures,
         reference_shape: tuple[int, int] | None = None,
+        reference_cache_hit: bool = False,
     ) -> PipelineResult:
         """Match precomputed image features.
 
@@ -286,17 +309,36 @@ class InstancePipeline:
             query_features: Precomputed query features.
             reference_shape: Optional ``(height, width)`` override for the
                 reference crop.
+            reference_cache_hit: Whether the reference features came from cache.
 
         Returns:
-            Matches, homography, rejection decision, and the projected box.
+            Matches, homography, rejection decision, telemetry, and the box.
         """
         reference_shape = reference_shape or reference_features.image_shape
-        matching = self.matcher.match(
-            reference_features.keypoints,
-            query_features.keypoints,
+
+        start = time.perf_counter()
+        association = self.matcher.associate(
             reference_features.descriptors,
             query_features.descriptors,
         )
+        associate_ms = (time.perf_counter() - start) * 1000.0
+
+        start = time.perf_counter()
+        geometry = self.matcher.verify(
+            reference_features.keypoints,
+            query_features.keypoints,
+            association,
+        )
+        verify_ms = (time.perf_counter() - start) * 1000.0
+        matching = MatcherResult(
+            pairs=association.pairs,
+            scores=association.scores,
+            homography=geometry.homography,
+            inlier_mask=geometry.inlier_mask,
+            inlier_count=geometry.inlier_count,
+        )
+
+        start = time.perf_counter()
         raw_box = self._predict_box(reference_shape, matching)
         if self.rejection is None:
             accepted = raw_box is not None
@@ -306,6 +348,7 @@ class InstancePipeline:
                 raw_box,
                 query_features.image_shape,
             )
+            box_area_ratio = 0.0
         else:
             decision = self.rejection.evaluate(
                 matching,
@@ -315,6 +358,67 @@ class InstancePipeline:
             accepted = decision.accepted
             reason = decision.reason
             confidence = decision.confidence
+            box_area_ratio = decision.box_area_ratio
+        rejection_ms = (time.perf_counter() - start) * 1000.0
+
+        scores = np.asarray(matching.scores, dtype=np.float32)
+        if matching.inlier_mask is None or len(scores) != len(matching.inlier_mask):
+            inlier_scores = np.zeros((0,), dtype=np.float32)
+        else:
+            inlier_scores = scores[np.asarray(matching.inlier_mask, dtype=bool)]
+        mean_inlier_similarity = (
+            float(inlier_scores.mean()) if len(inlier_scores) else 0.0
+        )
+        telemetry = {
+            "detector": self.detector.name,
+            "descriptor_model": self.descriptor.model_name,
+            "descriptor_image_size": self.descriptor.image_size,
+            "descriptor_layers": list(self.descriptor.layers),
+            "debias_components": self.descriptor.debias_components,
+            "descriptor_fusion": self.descriptor.fusion,
+            "descriptor_autocast": self.descriptor.autocast,
+            "matcher_mode": self.matcher.mode,
+            "matcher_top_k": self.matcher.top_k,
+            "matcher_min_similarity": self.matcher.min_similarity,
+            "ransac_method": self.matcher.ransac_method,
+            "local_optimization": self.matcher.local_optimization,
+            "local_optimization_iters": self.matcher.local_optimization_iters,
+            "max_candidates": self.matcher.max_candidates,
+            "reference_cache_hit": reference_cache_hit,
+            "detect_ref_ms": (
+                0.0 if reference_cache_hit else reference_features.detect_ms
+            ),
+            "describe_ref_ms": (
+                0.0 if reference_cache_hit else reference_features.describe_ms
+            ),
+            "detect_query_ms": query_features.detect_ms,
+            "describe_query_ms": query_features.describe_ms,
+            "associate_ms": associate_ms,
+            "verify_ms": verify_ms,
+            "rejection_ms": rejection_ms,
+            "keypoints_ref": int(len(reference_features.keypoints)),
+            "keypoints_query": int(len(query_features.keypoints)),
+            "candidate_count": int(len(matching.pairs)),
+            "inlier_count": int(matching.inlier_count),
+            "mean_similarity": float(scores.mean()) if len(scores) else 0.0,
+            "mean_inlier_similarity": mean_inlier_similarity,
+            "min_inlier_similarity": (
+                float(inlier_scores.min()) if len(inlier_scores) else 0.0
+            ),
+            "box_area_ratio": box_area_ratio,
+            "confidence": confidence,
+            "accepted": accepted,
+            "rejection_reason": reason,
+        }
+        telemetry["total_ms"] = (
+            telemetry["detect_ref_ms"]
+            + telemetry["describe_ref_ms"]
+            + telemetry["detect_query_ms"]
+            + telemetry["describe_query_ms"]
+            + associate_ms
+            + verify_ms
+            + rejection_ms
+        )
         return PipelineResult(
             keypoints0=reference_features.keypoints,
             keypoints1=query_features.keypoints,
@@ -330,6 +434,7 @@ class InstancePipeline:
             accepted=accepted,
             rejection_reason=reason,
             confidence=confidence,
+            telemetry=telemetry,
         )
 
     def _predict_box(

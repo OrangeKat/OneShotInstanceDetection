@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from osid.utils.dataset import Box
 
@@ -35,6 +35,7 @@ class SampleResult:
         center_error: Predicted-to-nearest-GT box center distance divided by
             the query diagonal.
         stage: Failure stage label.
+        telemetry: Optional per-sample model telemetry for analysis.
     """
 
     dataset: str
@@ -57,3 +58,4 @@ class SampleResult:
     box_area_ratio: float | None = None
     center_error: float | None = None
     stage: str = "unknown"
+    telemetry: dict[str, object] = field(default_factory=dict)

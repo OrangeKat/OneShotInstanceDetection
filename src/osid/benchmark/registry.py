@@ -13,6 +13,7 @@ from osid.benchmark.matchers import (
     SuperPointLightGlueMatcher,
 )
 from osid.benchmark.matchers.base import FeatureMatcher
+from osid.model.adapter import BenchmarkAdapter
 
 MODELS: dict[str, type[FeatureMatcher]] = {
     "sift": SIFTMatcher,
@@ -23,4 +24,5 @@ MODELS: dict[str, type[FeatureMatcher]] = {
     "loftr": LoFTRMatcher,
     "roma": RoMaMatcher,
     "flexglue": FlexGlueMatcher,
+    "osid_dinov3": BenchmarkAdapter,
 }
