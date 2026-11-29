@@ -95,11 +95,21 @@ remain unchanged.
 - Many top-5 with minimum similarity 0.4 and confidence at least 10: validation
   hit 0.490, FPR 0.050, confidence AP 0.441; test hit 0.460, FPR 0.060,
   confidence AP 0.450.
+- Robust-estimator ablation with the same many-to-many candidates:
+  - RANSAC: validation 0.490 / FPR 0.050 / AP 0.441; test 0.460 / 0.060 / 0.450.
+  - RANSAC + local optimization: validation 0.505 / 0.050 / 0.520;
+    test 0.460 / 0.060 / 0.449.
+  - MAGSAC + local optimization: validation 0.565 / 0.040 / 0.530;
+    test 0.520 / 0.040 / 0.531.
+  - USAC accurate + local optimization: validation 0.520 / 0.040 / 0.511;
+    test 0.540 / 0.050 / 0.533.
+- MAGSAC plus three local refinements is the best overall balance: it raises
+  held-out hit by 6-7 points and confidence AP by about 0.08 while lowering FPR.
 - Many-to-many raises the match count from roughly 100 to 760-1120 per pair, so
   RANSAC is more expensive. The old rejection thresholds were far too loose for
   many mode (FPR 0.46-0.48); the confidence threshold is what makes it usable.
-- New defaults: mutual top-5 candidates, minimum similarity 0.4, confidence
-  threshold 10.
+- New defaults: mutual top-5 candidates, minimum similarity 0.4, MAGSAC plus
+  three local refinements, confidence threshold 10.
 
 ### Rejection
 

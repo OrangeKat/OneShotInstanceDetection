@@ -53,7 +53,7 @@ reference side across many queries.
 - descriptors: DINOv3 ViT-B/16, zero-based blocks 6 and 9, 1280 px
 - debiasing: 4 noise-PCA components
 - sampling: bilinear centre token; neighbor averaging is available but off
-- matching: mutual top-5 cosine candidates, minimum similarity 0.4, then RANSAC at 3 px
+- matching: mutual top-5 cosine candidates, minimum similarity 0.4, MAGSAC + 3 local refinements at 3 px
 - rejection: at least 7 inliers, mean inlier cosine ≥ 0.45, box area ≤ query area, confidence ≥ 10
 - confidence: inlier count × mean inlier cosine × box-area plausibility
 

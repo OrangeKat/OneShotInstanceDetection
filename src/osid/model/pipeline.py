@@ -114,6 +114,9 @@ class InstancePipeline:
         matcher_margin: float = 0.0,
         matcher_min_similarity: float = 0.4,
         ransac_threshold: float = 3.0,
+        ransac_method: str = "usac_magsac",
+        local_optimization: bool = True,
+        local_optimization_iters: int = 3,
         rejection: RejectionPolicy | None = RejectionPolicy(),
         device: str | None = None,
         pretrained: bool = True,
@@ -140,6 +143,9 @@ class InstancePipeline:
             matcher_margin: Optional minimum cosine gap.
             matcher_min_similarity: Minimum accepted cosine similarity.
             ransac_threshold: RANSAC reprojection threshold in pixels.
+            ransac_method: Robust estimator name.
+            local_optimization: Refit and reclassify inliers after RANSAC.
+            local_optimization_iters: Maximum local-refinement iterations.
             rejection: Post-RANSAC acceptance policy, or ``None`` to disable.
             device: Torch device, or ``None`` for automatic selection.
             pretrained: Load pretrained DINOv3 weights.
@@ -171,6 +177,9 @@ class InstancePipeline:
             min_margin=matcher_margin,
             min_similarity=matcher_min_similarity,
             ransac_threshold=ransac_threshold,
+            ransac_method=ransac_method,
+            local_optimization=local_optimization,
+            local_optimization_iters=local_optimization_iters,
         )
         self.rejection = rejection
         self.name = f"osid_dinov3_{detector}"

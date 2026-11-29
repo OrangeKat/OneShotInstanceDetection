@@ -17,6 +17,16 @@ __all__ = [
     "detection_confidence",
 ]
 
+_RANSAC_METHODS = {
+    "ransac": cv2.RANSAC,
+    "usac_default": cv2.USAC_DEFAULT,
+    "usac_parallel": cv2.USAC_PARALLEL,
+    "usac_fast": cv2.USAC_FAST,
+    "usac_accurate": cv2.USAC_ACCURATE,
+    "usac_prosac": cv2.USAC_PROSAC,
+    "usac_magsac": cv2.USAC_MAGSAC,
+}
+
 
 @dataclass(frozen=True)
 class Association:
@@ -264,6 +274,9 @@ class CosineMatcher:
         ransac_threshold: RANSAC reprojection threshold in pixels.
         ransac_iters: Maximum RANSAC iterations.
         ransac_confidence: RANSAC confidence.
+        ransac_method: Robust estimator name.
+        local_optimization: Whether to refine inliers after RANSAC.
+        local_optimization_iters: Maximum local-refinement iterations.
     """
 
     def __init__(
@@ -277,6 +290,9 @@ class CosineMatcher:
         ransac_threshold: float = 3.0,
         ransac_iters: int = 2000,
         ransac_confidence: float = 0.999,
+        ransac_method: str = "ransac",
+        local_optimization: bool = True,
+        local_optimization_iters: int = 3,
     ) -> None:
         """Initialize the matcher.
 
@@ -289,9 +305,12 @@ class CosineMatcher:
             ransac_threshold: RANSAC reprojection threshold in pixels.
             ransac_iters: Maximum RANSAC iterations.
             ransac_confidence: RANSAC confidence.
+            ransac_method: Robust estimator name.
+            local_optimization: Refit and reclassify inliers after RANSAC.
+            local_optimization_iters: Maximum local-refinement iterations.
 
         Raises:
-            ValueError: If the mode is unknown or a threshold is invalid.
+            ValueError: If the mode, estimator, or threshold is invalid.
         """
         if mode not in {"mutual", "many"}:
             raise ValueError(f"unknown matching mode: {mode}")
@@ -301,6 +320,10 @@ class CosineMatcher:
             raise ValueError("ratio must be positive or None")
         if min_margin < 0.0:
             raise ValueError("min_margin must be non-negative")
+        if ransac_method not in _RANSAC_METHODS:
+            raise ValueError(f"unknown RANSAC method: {ransac_method}")
+        if local_optimization_iters < 0:
+            raise ValueError("local_optimization_iters must be non-negative")
         self.mode = mode
         self.top_k = top_k
         self.ratio = ratio
@@ -309,6 +332,9 @@ class CosineMatcher:
         self.ransac_threshold = ransac_threshold
         self.ransac_iters = ransac_iters
         self.ransac_confidence = ransac_confidence
+        self.ransac_method = ransac_method
+        self.local_optimization = local_optimization
+        self.local_optimization_iters = local_optimization_iters
 
     def match(
         self,
@@ -401,7 +427,7 @@ class CosineMatcher:
         homography, mask = cv2.findHomography(
             source,
             target,
-            method=cv2.RANSAC,
+            method=_RANSAC_METHODS[self.ransac_method],
             ransacReprojThreshold=self.ransac_threshold,
             maxIters=self.ransac_iters,
             confidence=self.ransac_confidence,
@@ -410,11 +436,103 @@ class CosineMatcher:
             return Geometry(homography=None, inlier_mask=None, inlier_count=0)
 
         inlier_mask = mask.ravel().astype(bool)
+        if self.local_optimization and self.local_optimization_iters > 0:
+            homography, inlier_mask = self._refine_homography(
+                source,
+                target,
+                homography,
+                inlier_mask,
+            )
         return Geometry(
             homography=homography,
             inlier_mask=inlier_mask,
             inlier_count=int(inlier_mask.sum()),
         )
+
+    def _refine_homography(
+        self,
+        source: np.ndarray,
+        target: np.ndarray,
+        homography: np.ndarray,
+        inlier_mask: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Locally optimize a homography by refitting and reclassifying inliers.
+
+        Args:
+            source: Reference points, shape ``(N, 2)``.
+            target: Query points, shape ``(N, 2)``.
+            homography: Initial homography.
+            inlier_mask: Initial boolean inlier mask.
+
+        Returns:
+            The best homography and aligned inlier mask found during refinement.
+        """
+        best_homography = homography
+        best_mask = inlier_mask.astype(bool, copy=True)
+        best_count = int(best_mask.sum())
+        best_errors = self._reprojection_errors(source, target, best_homography)
+
+        for _ in range(self.local_optimization_iters):
+            if best_count < 4:
+                break
+            refined, _ = cv2.findHomography(
+                source[best_mask],
+                target[best_mask],
+                method=0,
+            )
+            if refined is None or not np.isfinite(refined).all():
+                break
+            errors = self._reprojection_errors(source, target, refined)
+            if errors is None:
+                break
+
+            candidate_mask = errors <= self.ransac_threshold
+            candidate_count = int(candidate_mask.sum())
+            candidate_error = (
+                float(np.median(errors[candidate_mask]))
+                if candidate_count
+                else float("inf")
+            )
+            best_error = (
+                float(np.median(best_errors[best_mask]))
+                if best_errors is not None
+                else 0.0
+            )
+            if candidate_count < best_count:
+                break
+            if candidate_count == best_count and candidate_error >= best_error:
+                break
+
+            best_homography = refined
+            best_mask = candidate_mask
+            best_count = candidate_count
+            best_errors = errors
+
+        return best_homography, best_mask
+
+    def _reprojection_errors(
+        self,
+        source: np.ndarray,
+        target: np.ndarray,
+        homography: np.ndarray,
+    ) -> np.ndarray | None:
+        """Compute per-point reprojection errors.
+
+        Args:
+            source: Reference points, shape ``(N, 2)``.
+            target: Query points, shape ``(N, 2)``.
+            homography: Reference-to-query homography.
+
+        Returns:
+            ``(N,)`` errors, or ``None`` when projection is invalid.
+        """
+        projected = cv2.perspectiveTransform(
+            source.reshape(1, -1, 2),
+            homography,
+        ).reshape(-1, 2)
+        if not np.isfinite(projected).all():
+            return None
+        return np.linalg.norm(projected - target, axis=1)
 
     def _mutual(
         self,
