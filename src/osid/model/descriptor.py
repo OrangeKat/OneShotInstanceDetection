@@ -25,6 +25,8 @@ class DinoV3Descriptor:
         image_size: Long-side input size passed to the backbone.
         layers: Sorted zero-based transformer block indices to fuse.
         debias_components: Number of noise-PCA components projected out.
+        fusion: ``"mean"`` or ``"concat"`` across selected layers.
+        channel_standardize: Whether to standardize each channel spatially.
         device: Torch device used for feature extraction.
     """
 
@@ -33,9 +35,11 @@ class DinoV3Descriptor:
         *,
         model_name: str = "vit_small_patch16_dinov3",
         pretrained: bool = True,
-        image_size: int = 640,
-        layers: Sequence[int] | int = (6, 9, 11),
-        debias_components: int = 4,
+        image_size: int = 1280,
+        layers: Sequence[int] | int = (6, 9),
+        debias_components: int = 8,
+        fusion: str = "mean",
+        channel_standardize: bool = False,
         device: str | torch.device | None = None,
         seed: int = 0,
     ) -> None:
@@ -45,18 +49,26 @@ class DinoV3Descriptor:
             model_name: timm model name.
             pretrained: Load pretrained weights.
             image_size: Long-side input size passed to the backbone.
-            layers: Transformer block indices to tap and average.
+            layers: Transformer block indices to tap and fuse.
             debias_components: Number of positional PCA components to remove.
+            fusion: ``"mean"`` or ``"concat"`` across selected layers.
+            channel_standardize: Divide each channel by its spatial standard
+                deviation before token normalization.
             device: Torch device, or ``None`` for automatic selection.
             seed: Deterministic seed for the noise-image PCA basis.
 
         Raises:
-            ValueError: If no layers are requested or an index is out of range.
+            ValueError: If no layers are requested, an index is out of range,
+                or the fusion mode is unknown.
         """
+        if fusion not in {"mean", "concat"}:
+            raise ValueError(f"unknown layer fusion mode: {fusion}")
         self.model_name = model_name
         self.image_size = image_size
         self.layers = (layers,) if isinstance(layers, int) else tuple(sorted(layers))
         self.debias_components = debias_components
+        self.fusion = fusion
+        self.channel_standardize = channel_standardize
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "cpu")
         )
@@ -93,7 +105,8 @@ class DinoV3Descriptor:
         Returns:
             Number of channels in the fused feature map.
         """
-        return int(self.model.num_features)
+        channels = int(self.model.num_features)
+        return channels * len(self.layers) if self.fusion == "concat" else channels
 
     def describe(self, image: np.ndarray, keypoints: np.ndarray) -> np.ndarray:
         """Describe keypoints with frozen DINOv3 features.
@@ -176,7 +189,7 @@ class DinoV3Descriptor:
         return tensor
 
     def _fuse(self, intermediates: Sequence[torch.Tensor]) -> torch.Tensor:
-        """Normalize and average selected DINOv3 layers.
+        """Normalize and combine selected DINOv3 layers.
 
         Args:
             intermediates: Feature maps from the selected transformer blocks.
@@ -187,6 +200,8 @@ class DinoV3Descriptor:
         normalized = [
             functional.normalize(feature, p=2, dim=1) for feature in intermediates
         ]
+        if self.fusion == "concat":
+            return torch.cat(normalized, dim=1)
         return torch.stack(normalized, dim=0).mean(dim=0)
 
     def _debias(
@@ -211,6 +226,9 @@ class DinoV3Descriptor:
         if basis.shape[0] > 0:
             tokens = tokens - (tokens @ basis.transpose(0, 1)) @ basis
         tokens = tokens - tokens.mean(dim=0, keepdim=True)
+        if self.channel_standardize:
+            scale = tokens.std(dim=0, unbiased=False).clamp_min(1e-6)
+            tokens = tokens / scale
         tokens = functional.normalize(tokens, p=2, dim=1)
         return tokens.transpose(0, 1).reshape(
             1,

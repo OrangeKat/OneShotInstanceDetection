@@ -88,9 +88,11 @@ class InstancePipeline:
         max_keypoints: int = 2048,
         detector_resize: int = 1024,
         descriptor_model: str = "vit_small_patch16_dinov3",
-        descriptor_image_size: int = 640,
-        descriptor_layers: Sequence[int] | int = (6, 9, 11),
-        debias_components: int = 4,
+        descriptor_image_size: int = 1280,
+        descriptor_layers: Sequence[int] | int = (6, 9),
+        debias_components: int = 8,
+        descriptor_fusion: str = "mean",
+        descriptor_channel_standardize: bool = False,
         matcher_mode: str = "mutual",
         matcher_top_k: int = 5,
         matcher_ratio: float | None = None,
@@ -111,6 +113,9 @@ class InstancePipeline:
             descriptor_image_size: Long-side DINOv3 input size.
             descriptor_layers: Transformer blocks to fuse.
             debias_components: Positional PCA components to remove.
+            descriptor_fusion: ``"mean"`` or ``"concat"`` across layers.
+            descriptor_channel_standardize: Standardize each feature channel
+                spatially before token normalization.
             matcher_mode: ``"mutual"`` or ``"many"``.
             matcher_top_k: Candidate count per keypoint in ``"many"`` mode.
             matcher_ratio: Optional cosine best/second threshold.
@@ -133,6 +138,8 @@ class InstancePipeline:
             image_size=descriptor_image_size,
             layers=descriptor_layers,
             debias_components=debias_components,
+            fusion=descriptor_fusion,
+            channel_standardize=descriptor_channel_standardize,
             device=device,
             seed=seed,
         )

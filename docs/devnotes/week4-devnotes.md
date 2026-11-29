@@ -45,6 +45,31 @@ remain unchanged.
   share 8/40 solved pairs, each solves 2 the other misses, and both fail the
   same 28. Swapping detectors does not fix the pipeline.
 
+### Descriptor ablations
+
+- Layer choice: block 11 hurts. On the 40-pair probe at 640 px, blocks
+  `(6,)`, `(9,)`, `(11,)`, `(6,9)`, `(9,11)`, and `(6,9,11)` gave overall hit
+  rates 0.225, 0.275, 0.125, 0.250, 0.175, and 0.250 before resolution tuning.
+- Debiasing: removing 8 noise-PCA components worked better than 4; 12 and 16
+  reduced the easy hit rate again.
+- Resolution: the biggest single gain. With blocks `(6,9)` and 8 debiasing
+  components, the probe went from overall 0.325 at 640 px to 0.425 at 1280 px.
+  1536 px did not improve it further.
+- Layer fusion and channel standardization did not beat plain normalized mean
+  fusion. Concat improved inlier count but not hit rate.
+- New probe result: overall **0.425**, hard **0.100**, easy **0.750**, mean IoU
+  **0.422**, mean inliers **17.9**.
+- Held-out validation (200 positives + 100 negatives, probe pairs excluded,
+  seed 0): hit **0.235 -> 0.410**, AP@0.5 **0.239 -> 0.405**, mean IoU
+  **0.250 -> 0.381**. The baselines on the same subset are still ahead: SIFT
+  0.550 / 0.495 / 0.462, SuperPoint+LightGlue 0.590 / 0.529 / 0.492, RoMa
+  0.830 / 0.771 / 0.679.
+- False-positive rate on the 100 negatives remains **1.000**: the pipeline
+  always returns a box. Descriptor quality improved, but rejection is still
+  unsolved.
+- New defaults: SuperPoint 1024 px / 2,048 keypoints; DINOv3 blocks 6 and 9 at
+  1280 px; 8 debiasing components; mutual cosine matching.
+
 ## Model definition
 
 - The model takes a pair of images — one query, one reference — and outputs
