@@ -232,7 +232,7 @@ state.
 | `src/osid/ui/` | Local pair inspector: correspondences, residuals, response maps |
 | `src/osid/benchmark/validation/` | HPatches metrics and reports |
 | `src/osid/utils/` | Manifest dataset, diagnostics, seeding, logging |
-| `src/osid/model/` | The model under development (see its README for the contract) |
+| `src/osid/model/` | Reserved for the model under development; currently absent while being rebuilt |
 | `scripts/` | Grouped: `data/`, `bench/`, `analysis/`, `ui/`, `env/` |
 | `docs/devnotes/` | Weekly devlogs and the results showcase |
 | `docs/rocm-setup.md` | ROCm / WSL2 setup and troubleshooting |
@@ -241,7 +241,7 @@ state.
 ## Where to look first
 
 - [`src/osid/benchmark/README.md`](src/osid/benchmark/README.md) — what the harness does, module by module, and where a new model plugs in.
-- [`src/osid/model/README.md`](src/osid/model/README.md) — the model under development and the interface it must satisfy.
+- [`docs/model-design.md`](docs/model-design.md) — the current design hypothesis for the model being rebuilt.
 - [`docs/devnotes/`](docs/devnotes/) — the weekly log, including what failed and why.
 - `scripts/` — grouped by concern: `data/`, `bench/`, `analysis/`, `ui/`, `env/`.
 

@@ -7,8 +7,8 @@ Usage:
         --models sift orb akaze --output outputs/hpatches
     uv run python main.py ui --port 8765
 
-The benchmark implementation lives in :mod:`benchmark.cli`; the inspector UI in
-:mod:`src.ui`.
+The benchmark implementation lives in :mod:`osid.benchmark.cli`; the inspector UI in
+:mod:`osid.ui`.
 """
 
 from __future__ import annotations

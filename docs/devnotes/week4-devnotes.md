@@ -10,6 +10,12 @@ runs; the write-up follows once the work is finished.
 - Decision: week 4 is about creating a new model, not about improving the
   existing matchers or extending the diagnosis tooling.
 
+2026-11-29 reset: the first model implementation under `src/osid/model/` has been
+removed to restart from a clean slate. The inspector UI was moved out of the
+model package into `src/osid/ui/`, where `main.py` already expected it, so
+`main.py ui` still works. The benchmark, analysis harness, and design document
+remain unchanged.
+
 ## Model definition
 
 - The model takes a pair of images — one query, one reference — and outputs
