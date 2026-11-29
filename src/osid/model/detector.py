@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-import cv2
 import numpy as np
 import torch
 
@@ -18,7 +17,6 @@ __all__ = [
     "Detections",
     "KeypointDetector",
     "LightGlueDetector",
-    "SIFTDetector",
     "make_detector",
 ]
 
@@ -51,66 +49,6 @@ class KeypointDetector(Protocol):
             Keypoints and detector scores.
         """
         ...
-
-
-class SIFTDetector:
-    """Classical SIFT detector, useful as a CPU-only smoke-test stand-in.
-
-    Attributes:
-        name: Detector name.
-        max_keypoints: Maximum number of keypoints kept per image.
-    """
-
-    name = "sift"
-
-    def __init__(
-        self,
-        *,
-        max_keypoints: int = 2048,
-        contrast_threshold: float = 0.04,
-        edge_threshold: float = 10.0,
-    ) -> None:
-        """Initialize the OpenCV SIFT detector.
-
-        Args:
-            max_keypoints: Maximum number of keypoints kept per image.
-            contrast_threshold: SIFT contrast threshold.
-            edge_threshold: SIFT edge threshold.
-        """
-        self.max_keypoints = max_keypoints
-        self._detector = cv2.SIFT_create(
-            nfeatures=max_keypoints,
-            contrastThreshold=contrast_threshold,
-            edgeThreshold=edge_threshold,
-        )
-
-    def detect(self, image: np.ndarray) -> Detections:
-        """Detect SIFT keypoints.
-
-        Args:
-            image: RGB image.
-
-        Returns:
-            Keypoints sorted by SIFT response and their scores.
-        """
-        gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        keypoints = self._detector.detect(gray, None)
-        keypoints = sorted(
-            keypoints,
-            key=lambda keypoint: keypoint.response,
-            reverse=True,
-        )[: self.max_keypoints]
-        if not keypoints:
-            return Detections(
-                keypoints=np.zeros((0, 2), dtype=np.float32),
-                scores=np.zeros((0,), dtype=np.float32),
-            )
-        points = np.asarray([keypoint.pt for keypoint in keypoints], dtype=np.float32)
-        scores = np.asarray(
-            [keypoint.response for keypoint in keypoints],
-            dtype=np.float32,
-        )
-        return Detections(keypoints=points, scores=scores)
 
 
 class LightGlueDetector:
@@ -203,7 +141,7 @@ def make_detector(
     """Construct a detector by name.
 
     Args:
-        name: ``"superpoint"``, ``"aliked"``, or ``"sift"``.
+        name: ``"superpoint"`` or ``"aliked"``.
         max_keypoints: Maximum number of keypoints kept per image.
         detector_resize: Long-side size for SuperPoint/ALIKED.
         device: Torch device for learned detectors.
@@ -214,8 +152,6 @@ def make_detector(
     Raises:
         ValueError: If the detector name is unknown.
     """
-    if name == "sift":
-        return SIFTDetector(max_keypoints=max_keypoints)
     if name in {"superpoint", "aliked"}:
         return LightGlueDetector(
             family=name,

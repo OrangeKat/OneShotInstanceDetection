@@ -21,7 +21,7 @@ query image ────┘                           ├─ descriptor.py ─�
 
 | File | Responsibility |
 |---|---|
-| `detector.py` | SuperPoint, ALIKED, or SIFT keypoints in original pixels |
+| `detector.py` | SuperPoint (default) or ALIKED keypoints in original pixels |
 | `descriptor.py` | frozen DINOv3 layers, noise-PCA debiasing, interpolation at keypoints |
 | `matcher.py` | mutual or many-to-many cosine association, RANSAC homography |
 | `pipeline.py` | composes the stages and projects the reference box into the query |

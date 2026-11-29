@@ -5,7 +5,6 @@ from osid.model.detector import (
     Detections,
     KeypointDetector,
     LightGlueDetector,
-    SIFTDetector,
     make_detector,
 )
 from osid.model.matcher import Association, CosineMatcher, Geometry, MatcherResult
@@ -23,6 +22,5 @@ __all__ = [
     "LightGlueDetector",
     "MatcherResult",
     "PipelineResult",
-    "SIFTDetector",
     "make_detector",
 ]

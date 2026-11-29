@@ -18,10 +18,11 @@ remain unchanged.
 
 ## New pipeline scaffold
 
-- Rebuilt the model as four focused modules: `detector.py` (SuperPoint, ALIKED,
-  or SIFT keypoints), `descriptor.py` (frozen DINOv3 patch tokens with noise-PCA
-  debiasing and bilinear sampling), `matcher.py` (mutual or many-to-many cosine
-  association plus RANSAC), and `pipeline.py` (composition and box projection).
+- Rebuilt the model as four focused modules: `detector.py` (SuperPoint by
+  default, ALIKED optional), `descriptor.py` (frozen DINOv3 patch tokens with
+  noise-PCA debiasing and bilinear sampling), `matcher.py` (mutual or
+  many-to-many cosine association plus RANSAC), and `pipeline.py` (composition
+  and box projection).
 - The reference side can be extracted once and reused with
   `extract` / `match_features`.
 - First 40-pair probe: 20 Flickr pairs that all eight baselines miss and 20 that

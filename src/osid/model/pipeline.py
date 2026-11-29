@@ -104,7 +104,7 @@ class InstancePipeline:
         """Build the full pipeline.
 
         Args:
-            detector: ``"superpoint"``, ``"aliked"``, or ``"sift"``.
+            detector: ``"superpoint"`` or ``"aliked"``. SuperPoint is the default.
             max_keypoints: Keypoint budget per image.
             detector_resize: Long-side size for learned detectors.
             descriptor_model: timm DINOv3 model name.
