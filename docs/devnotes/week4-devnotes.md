@@ -82,6 +82,21 @@ remain unchanged.
   0.876 / 0.900 / 0.762 px; LoFTR 0.928 / 0.940 / 0.432 px; FlexGlue
   0.878 / 0.930 / 0.746 px; RoMa 0.970 / 0.750 / 1.303 px.
 
+### Rejection
+
+- Added a training-free `RejectionPolicy`: require at least 7 RANSAC inliers,
+  mean inlier cosine at least 0.45, and a predicted box no larger than the query
+  image. Rejected matches return no box.
+- Validation set (200 positives + 100 negatives): without rejection hit 0.485,
+  AP 0.436, false-positive rate 1.000; with rejection hit 0.465, AP 0.440,
+  false-positive rate 0.040.
+- Separate disjoint test set (200 positives + 100 negatives, seed 1): without
+  rejection hit 0.440, AP 0.425, false-positive rate 1.000; with rejection hit
+  0.420, AP 0.430, false-positive rate 0.060.
+- This brings rejection close to FlexGlue's 0.04 false-positive rate and well
+  below SIFT's 0.31, at a cost of 2-3 hit-rate points. Detection confidence is
+  still ranked by inlier count, so AP moves only slightly.
+
 ## Model definition
 
 - The model takes a pair of images — one query, one reference — and outputs

@@ -7,7 +7,14 @@ from osid.model.detector import (
     LightGlueDetector,
     make_detector,
 )
-from osid.model.matcher import Association, CosineMatcher, Geometry, MatcherResult
+from osid.model.matcher import (
+    Association,
+    CosineMatcher,
+    Geometry,
+    MatcherResult,
+    RejectionDecision,
+    RejectionPolicy,
+)
 from osid.model.pipeline import ImageFeatures, InstancePipeline, PipelineResult
 
 __all__ = [
@@ -22,5 +29,7 @@ __all__ = [
     "LightGlueDetector",
     "MatcherResult",
     "PipelineResult",
+    "RejectionDecision",
+    "RejectionPolicy",
     "make_detector",
 ]

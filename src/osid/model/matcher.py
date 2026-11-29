@@ -7,7 +7,14 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-__all__ = ["Association", "CosineMatcher", "Geometry", "MatcherResult"]
+__all__ = [
+    "Association",
+    "CosineMatcher",
+    "Geometry",
+    "MatcherResult",
+    "RejectionDecision",
+    "RejectionPolicy",
+]
 
 
 @dataclass(frozen=True)
@@ -55,6 +62,122 @@ class MatcherResult:
     homography: np.ndarray | None
     inlier_mask: np.ndarray | None
     inlier_count: int
+
+
+@dataclass(frozen=True)
+class RejectionDecision:
+    """Post-RANSAC acceptance decision.
+
+    Attributes:
+        accepted: Whether the match should produce a detection.
+        reason: Rejection reason, or ``None`` when accepted.
+        inlier_count: Number of RANSAC inliers.
+        mean_inlier_similarity: Mean cosine score of inlier matches.
+        box_area_ratio: Predicted box area divided by the query image area.
+    """
+
+    accepted: bool
+    reason: str | None
+    inlier_count: int
+    mean_inlier_similarity: float
+    box_area_ratio: float
+
+
+@dataclass(frozen=True)
+class RejectionPolicy:
+    """Training-free confidence gate for one-shot detection.
+
+    Attributes:
+        min_inliers: Minimum number of RANSAC inliers.
+        min_mean_inlier_similarity: Minimum mean cosine score among inliers.
+        max_box_area_ratio: Maximum predicted box area divided by query area.
+    """
+
+    min_inliers: int = 7
+    min_mean_inlier_similarity: float = 0.45
+    max_box_area_ratio: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Validate threshold values.
+
+        Raises:
+            ValueError: If a threshold is invalid.
+        """
+        if self.min_inliers < 0:
+            raise ValueError("min_inliers must be non-negative")
+        if not 0.0 <= self.min_mean_inlier_similarity <= 1.0:
+            raise ValueError("min_mean_inlier_similarity must be in [0, 1]")
+        if self.max_box_area_ratio <= 0.0:
+            raise ValueError("max_box_area_ratio must be positive")
+
+    def evaluate(
+        self,
+        matching: MatcherResult,
+        box: tuple[float, float, float, float] | None,
+        query_shape: tuple[int, int],
+    ) -> RejectionDecision:
+        """Decide whether a match is trustworthy enough to report.
+
+        Args:
+            matching: Descriptor association and geometry.
+            box: Predicted query box, or ``None``.
+            query_shape: ``(height, width)`` of the query image.
+
+        Returns:
+            Acceptance decision and the features used to make it.
+        """
+        scores = np.asarray(matching.scores, dtype=np.float32)
+        if matching.inlier_mask is None or len(scores) != len(matching.inlier_mask):
+            inlier_scores = np.zeros((0,), dtype=np.float32)
+        else:
+            inlier_scores = scores[np.asarray(matching.inlier_mask, dtype=bool)]
+        mean_similarity = float(inlier_scores.mean()) if len(inlier_scores) else 0.0
+
+        box_area_ratio = 0.0
+        if box is not None:
+            query_area = max(1.0, float(query_shape[0] * query_shape[1]))
+            box_area = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+            box_area_ratio = box_area / query_area
+
+        if box is None:
+            return RejectionDecision(
+                accepted=False,
+                reason="no_box",
+                inlier_count=matching.inlier_count,
+                mean_inlier_similarity=mean_similarity,
+                box_area_ratio=box_area_ratio,
+            )
+        if matching.inlier_count < self.min_inliers:
+            return RejectionDecision(
+                accepted=False,
+                reason="too_few_inliers",
+                inlier_count=matching.inlier_count,
+                mean_inlier_similarity=mean_similarity,
+                box_area_ratio=box_area_ratio,
+            )
+        if mean_similarity < self.min_mean_inlier_similarity:
+            return RejectionDecision(
+                accepted=False,
+                reason="low_inlier_similarity",
+                inlier_count=matching.inlier_count,
+                mean_inlier_similarity=mean_similarity,
+                box_area_ratio=box_area_ratio,
+            )
+        if box_area_ratio > self.max_box_area_ratio:
+            return RejectionDecision(
+                accepted=False,
+                reason="implausible_box",
+                inlier_count=matching.inlier_count,
+                mean_inlier_similarity=mean_similarity,
+                box_area_ratio=box_area_ratio,
+            )
+        return RejectionDecision(
+            accepted=True,
+            reason=None,
+            inlier_count=matching.inlier_count,
+            mean_inlier_similarity=mean_similarity,
+            box_area_ratio=box_area_ratio,
+        )
 
 
 class CosineMatcher:

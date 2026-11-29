@@ -20,7 +20,7 @@ import numpy as np
 
 from osid.model.descriptor import DinoV3Descriptor
 from osid.model.detector import KeypointDetector, make_detector
-from osid.model.matcher import CosineMatcher, MatcherResult
+from osid.model.matcher import CosineMatcher, MatcherResult, RejectionPolicy
 
 __all__ = ["ImageFeatures", "InstancePipeline", "PipelineResult"]
 
@@ -33,11 +33,13 @@ class ImageFeatures:
         keypoints: ``(N, 2)`` keypoints in original pixels.
         keypoint_scores: ``(N,)`` detector confidence.
         descriptors: ``(N, D)`` L2-normalized descriptors.
+        image_shape: ``(height, width)`` of the source image.
     """
 
     keypoints: np.ndarray
     keypoint_scores: np.ndarray
     descriptors: np.ndarray
+    image_shape: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,8 @@ class PipelineResult:
         match_count: Number of descriptor-space matches.
         inlier_count: Number of RANSAC inliers.
         predicted_box: Axis-aligned query box, or ``None``.
+        accepted: Whether the rejection policy accepted the prediction.
+        rejection_reason: Rejection reason, or ``None`` when accepted.
     """
 
     keypoints0: np.ndarray
@@ -69,6 +73,8 @@ class PipelineResult:
     match_count: int
     inlier_count: int
     predicted_box: tuple[float, float, float, float] | None
+    accepted: bool = True
+    rejection_reason: str | None = None
 
 
 class InstancePipeline:
@@ -101,6 +107,7 @@ class InstancePipeline:
         matcher_margin: float = 0.0,
         matcher_min_similarity: float = 0.0,
         ransac_threshold: float = 3.0,
+        rejection: RejectionPolicy | None = RejectionPolicy(),
         device: str | None = None,
         pretrained: bool = True,
         seed: int = 0,
@@ -126,6 +133,7 @@ class InstancePipeline:
             matcher_margin: Optional minimum cosine gap.
             matcher_min_similarity: Minimum accepted cosine similarity.
             ransac_threshold: RANSAC reprojection threshold in pixels.
+            rejection: Post-RANSAC acceptance policy, or ``None`` to disable.
             device: Torch device, or ``None`` for automatic selection.
             pretrained: Load pretrained DINOv3 weights.
             seed: Deterministic seed for descriptor debiasing.
@@ -157,6 +165,7 @@ class InstancePipeline:
             min_similarity=matcher_min_similarity,
             ransac_threshold=ransac_threshold,
         )
+        self.rejection = rejection
         self.name = f"osid_dinov3_{detector}"
 
     def extract(self, image: np.ndarray) -> ImageFeatures:
@@ -174,6 +183,7 @@ class InstancePipeline:
             keypoints=detections.keypoints,
             keypoint_scores=detections.scores,
             descriptors=descriptors,
+            image_shape=image.shape[:2],
         )
 
     def match(self, reference: np.ndarray, query: np.ndarray) -> PipelineResult:
@@ -184,7 +194,7 @@ class InstancePipeline:
             query: RGB query image.
 
         Returns:
-            Matches, homography, and the projected reference box.
+            Matches, homography, rejection decision, and the projected box.
         """
         reference_features = self.extract(reference)
         query_features = self.extract(query)
@@ -198,7 +208,7 @@ class InstancePipeline:
         self,
         reference_features: ImageFeatures,
         query_features: ImageFeatures,
-        reference_shape: tuple[int, int],
+        reference_shape: tuple[int, int] | None = None,
     ) -> PipelineResult:
         """Match precomputed image features.
 
@@ -208,18 +218,31 @@ class InstancePipeline:
         Args:
             reference_features: Precomputed reference features.
             query_features: Precomputed query features.
-            reference_shape: ``(height, width)`` of the reference crop.
+            reference_shape: Optional ``(height, width)`` override for the
+                reference crop.
 
         Returns:
-            Matches, homography, and the projected reference box.
+            Matches, homography, rejection decision, and the projected box.
         """
+        reference_shape = reference_shape or reference_features.image_shape
         matching = self.matcher.match(
             reference_features.keypoints,
             query_features.keypoints,
             reference_features.descriptors,
             query_features.descriptors,
         )
-        box = self._predict_box(reference_shape, matching)
+        raw_box = self._predict_box(reference_shape, matching)
+        if self.rejection is None:
+            accepted = raw_box is not None
+            reason = None if accepted else "no_box"
+        else:
+            decision = self.rejection.evaluate(
+                matching,
+                raw_box,
+                query_features.image_shape,
+            )
+            accepted = decision.accepted
+            reason = decision.reason
         return PipelineResult(
             keypoints0=reference_features.keypoints,
             keypoints1=query_features.keypoints,
@@ -231,7 +254,9 @@ class InstancePipeline:
             inlier_mask=matching.inlier_mask,
             match_count=len(matching.pairs),
             inlier_count=matching.inlier_count,
-            predicted_box=box,
+            predicted_box=raw_box if accepted else None,
+            accepted=accepted,
+            rejection_reason=reason,
         )
 
     def _predict_box(

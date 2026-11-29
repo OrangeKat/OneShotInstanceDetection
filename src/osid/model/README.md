@@ -12,9 +12,10 @@ query image ────┘                           ├─ descriptor.py ─�
                                                    ▼
                                             matcher.py
                                   cosine association + RANSAC
+                                      + rejection policy
                                                    │
                                                    ▼
-                                  pipeline.py → box, homography, diagnostics
+                              pipeline.py → box, homography, diagnostics
 ```
 
 ## Files
@@ -23,8 +24,8 @@ query image ────┘                           ├─ descriptor.py ─�
 |---|---|
 | `detector.py` | SuperPoint (default) or ALIKED keypoints in original pixels |
 | `descriptor.py` | frozen DINOv3 layers, noise-PCA debiasing, interpolation at keypoints |
-| `matcher.py` | mutual or many-to-many cosine association, RANSAC homography |
-| `pipeline.py` | composes the stages and projects the reference box into the query |
+| `matcher.py` | cosine association, RANSAC homography, post-RANSAC rejection |
+| `pipeline.py` | composes the stages, applies rejection, and projects the box |
 
 The components are intentionally independent. A new detector only has to return
 `Detections`; a new descriptor only has to sample descriptors at keypoints; a new
@@ -39,6 +40,7 @@ pipeline = InstancePipeline(detector="superpoint")
 result = pipeline.match(reference_rgb, query_rgb)
 
 print(result.match_count, result.inlier_count)
+print(result.accepted, result.rejection_reason)
 print(result.predicted_box)
 ```
 
@@ -52,6 +54,7 @@ reference side across many queries.
 - debiasing: 4 noise-PCA components
 - sampling: bilinear centre token; neighbor averaging is available but off
 - matching: mutual cosine nearest neighbours, then RANSAC at 3 px
+- rejection: at least 7 inliers, mean inlier cosine ≥ 0.45, box area ≤ query area
 
 The detector is a frozen stand-in. The next model stage is replacing it with the
 project's own keypoint detector once the descriptor and matcher are measured.
