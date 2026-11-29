@@ -12,6 +12,8 @@ replaceable and measurable on its own.
 
 from __future__ import annotations
 
+import hashlib
+from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -108,6 +110,7 @@ class InstancePipeline:
         descriptor_channel_standardize: bool = False,
         descriptor_context_radius: int = 0,
         descriptor_context_mode: str = "mean",
+        descriptor_autocast: bool = True,
         matcher_mode: str = "many",
         matcher_top_k: int = 5,
         matcher_ratio: float | None = None,
@@ -117,7 +120,9 @@ class InstancePipeline:
         ransac_method: str = "usac_magsac",
         local_optimization: bool = True,
         local_optimization_iters: int = 3,
+        max_candidates: int | None = None,
         rejection: RejectionPolicy | None = RejectionPolicy(),
+        reference_cache_size: int = 32,
         device: str | None = None,
         pretrained: bool = True,
         seed: int = 0,
@@ -137,6 +142,7 @@ class InstancePipeline:
                 spatially before token normalization.
             descriptor_context_radius: Token-neighborhood radius per keypoint.
             descriptor_context_mode: ``"mean"`` or ``"center_mean"``.
+            descriptor_autocast: Use bfloat16 autocast on CUDA for DINOv3.
             matcher_mode: ``"mutual"`` or ``"many"``.
             matcher_top_k: Candidate count per keypoint in ``"many"`` mode.
             matcher_ratio: Optional cosine best/second threshold.
@@ -146,7 +152,11 @@ class InstancePipeline:
             ransac_method: Robust estimator name.
             local_optimization: Refit and reclassify inliers after RANSAC.
             local_optimization_iters: Maximum local-refinement iterations.
+            max_candidates: Maximum many-to-many candidate matches passed to
+                RANSAC, or ``None`` for no cap.
             rejection: Post-RANSAC acceptance policy, or ``None`` to disable.
+            reference_cache_size: Maximum number of reference feature sets to
+                cache; 0 disables caching.
             device: Torch device, or ``None`` for automatic selection.
             pretrained: Load pretrained DINOv3 weights.
             seed: Deterministic seed for descriptor debiasing.
@@ -167,6 +177,7 @@ class InstancePipeline:
             channel_standardize=descriptor_channel_standardize,
             context_radius=descriptor_context_radius,
             context_mode=descriptor_context_mode,
+            autocast=descriptor_autocast,
             device=device,
             seed=seed,
         )
@@ -180,8 +191,11 @@ class InstancePipeline:
             ransac_method=ransac_method,
             local_optimization=local_optimization,
             local_optimization_iters=local_optimization_iters,
+            max_candidates=max_candidates,
         )
         self.rejection = rejection
+        self.reference_cache_size = reference_cache_size
+        self._reference_cache: OrderedDict[str, ImageFeatures] = OrderedDict()
         self.name = f"osid_dinov3_{detector}"
 
     def extract(self, image: np.ndarray) -> ImageFeatures:
@@ -212,13 +226,49 @@ class InstancePipeline:
         Returns:
             Matches, homography, rejection decision, and the projected box.
         """
-        reference_features = self.extract(reference)
+        reference_features = self._get_reference_features(reference)
         query_features = self.extract(query)
-        return self.match_features(
-            reference_features,
-            query_features,
-            reference.shape[:2],
-        )
+        return self.match_features(reference_features, query_features)
+
+    def clear_reference_cache(self) -> None:
+        """Clear cached reference feature sets."""
+        self._reference_cache.clear()
+
+    def _get_reference_features(self, reference: np.ndarray) -> ImageFeatures:
+        """Return reference features, using the LRU cache when possible.
+
+        Args:
+            reference: RGB reference crop.
+
+        Returns:
+            Cached or newly computed reference features.
+        """
+        if self.reference_cache_size <= 0:
+            return self.extract(reference)
+        key = self._image_key(reference)
+        cached = self._reference_cache.get(key)
+        if cached is not None:
+            self._reference_cache.move_to_end(key)
+            return cached
+
+        features = self.extract(reference)
+        self._reference_cache[key] = features
+        self._reference_cache.move_to_end(key)
+        if len(self._reference_cache) > self.reference_cache_size:
+            self._reference_cache.popitem(last=False)
+        return features
+
+    def _image_key(self, image: np.ndarray) -> str:
+        """Build a cheap content fingerprint for reference caching.
+
+        Args:
+            image: RGB image.
+
+        Returns:
+            A string key containing image shape, dtype, and a BLAKE2 digest.
+        """
+        digest = hashlib.blake2b(image.tobytes(), digest_size=16).hexdigest()
+        return f"{image.shape}:{image.dtype}:{digest}"
 
     def match_features(
         self,

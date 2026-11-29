@@ -7,6 +7,7 @@ basis, spatial centering, L2 normalization, and bilinear sampling at keypoints.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Sequence
 
 import numpy as np
@@ -29,6 +30,7 @@ class DinoV3Descriptor:
         channel_standardize: Whether to standardize each channel spatially.
         context_radius: Token-neighborhood radius around each keypoint.
         context_mode: ``"mean"`` or ``"center_mean"`` neighborhood descriptor.
+        autocast: Whether to use bfloat16 autocast on CUDA.
         device: Torch device used for feature extraction.
     """
 
@@ -44,6 +46,7 @@ class DinoV3Descriptor:
         channel_standardize: bool = False,
         context_radius: int = 0,
         context_mode: str = "mean",
+        autocast: bool = False,
         device: str | torch.device | None = None,
         seed: int = 0,
     ) -> None:
@@ -62,6 +65,7 @@ class DinoV3Descriptor:
                 Zero samples only the bilinear centre token.
             context_mode: ``"mean"`` to average the neighborhood, or
                 ``"center_mean"`` to concatenate the centre with the mean.
+            autocast: Use bfloat16 autocast on CUDA for backbone inference.
             device: Torch device, or ``None`` for automatic selection.
             seed: Deterministic seed for the noise-image PCA basis.
 
@@ -83,6 +87,7 @@ class DinoV3Descriptor:
         self.channel_standardize = channel_standardize
         self.context_radius = context_radius
         self.context_mode = context_mode
+        self.autocast = autocast
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "cpu")
         )
@@ -110,7 +115,9 @@ class DinoV3Descriptor:
         self._mean = mean.view(1, 3, 1, 1).to(self.device)
         self._std = std.view(1, 3, 1, 1).to(self.device)
 
-        self._basis_cache: dict[tuple[int, int], tuple[torch.Tensor, torch.Tensor]] = {}
+        self._basis_cache: OrderedDict[
+            tuple[int, int], tuple[torch.Tensor, torch.Tensor]
+        ] = OrderedDict()
 
     @property
     def descriptor_dim(self) -> int:
@@ -144,12 +151,7 @@ class DinoV3Descriptor:
 
         tensor = self._prepare(image)
         with torch.inference_mode():
-            intermediates = self.model.forward_intermediates(
-                tensor,
-                indices=list(self.layers),
-                output_fmt="NCHW",
-                intermediates_only=True,
-            )
+            intermediates = self._intermediates(tensor)
 
         fused = self._fuse(intermediates)
         _, _, feature_height, feature_width = fused.shape
@@ -248,6 +250,34 @@ class DinoV3Descriptor:
         tensor = (tensor.to(self.device) - self._mean) / self._std
         return tensor
 
+    def _intermediates(self, tensor: torch.Tensor) -> Sequence[torch.Tensor]:
+        """Run the frozen backbone, optionally with bfloat16 autocast.
+
+        Args:
+            tensor: Normalized ``(1, 3, H, W)`` input tensor.
+
+        Returns:
+            Selected intermediate feature maps in float32.
+        """
+        if self.autocast and tensor.is_cuda:
+            with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                intermediates = self.model.forward_intermediates(
+                    tensor,
+                    indices=list(self.layers),
+                    output_fmt="NCHW",
+                    intermediates_only=True,
+                    stop_early=True,
+                )
+        else:
+            intermediates = self.model.forward_intermediates(
+                tensor,
+                indices=list(self.layers),
+                output_fmt="NCHW",
+                intermediates_only=True,
+                stop_early=True,
+            )
+        return [intermediate.float() for intermediate in intermediates]
+
     def _fuse(self, intermediates: Sequence[torch.Tensor]) -> torch.Tensor:
         """Normalize and combine selected DINOv3 layers.
 
@@ -314,9 +344,10 @@ class DinoV3Descriptor:
         key = (feature_height, feature_width)
         cached = self._basis_cache.get(key)
         if cached is not None:
+            self._basis_cache.move_to_end(key)
             return cached
-        if len(self._basis_cache) >= 16:
-            self._basis_cache.clear()
+        if len(self._basis_cache) >= 128:
+            self._basis_cache.popitem(last=False)
 
         generator = torch.Generator(device="cpu").manual_seed(self.seed)
         noise = torch.randn(
@@ -328,12 +359,7 @@ class DinoV3Descriptor:
         )
         noise = (noise.to(self.device) - self._mean) / self._std
         with torch.inference_mode():
-            intermediates = self.model.forward_intermediates(
-                noise,
-                indices=list(self.layers),
-                output_fmt="NCHW",
-                intermediates_only=True,
-            )
+            intermediates = self._intermediates(noise)
         tokens = self._fuse(intermediates).flatten(2).transpose(1, 2).squeeze(0)
         mean = tokens.mean(dim=0, keepdim=True)
         centered = tokens - mean
@@ -344,9 +370,14 @@ class DinoV3Descriptor:
                 device=tokens.device,
             )
         else:
-            _, _, components = torch.linalg.svd(centered, full_matrices=False)
-            basis = components[: self.debias_components].contiguous()
+            _, _, components = torch.pca_lowrank(
+                centered,
+                q=self.debias_components,
+                center=False,
+            )
+            basis = components.transpose(0, 1).contiguous()
 
         result = (mean.detach(), basis.detach())
         self._basis_cache[key] = result
+        self._basis_cache.move_to_end(key)
         return result

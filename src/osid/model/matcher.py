@@ -277,6 +277,8 @@ class CosineMatcher:
         ransac_method: Robust estimator name.
         local_optimization: Whether to refine inliers after RANSAC.
         local_optimization_iters: Maximum local-refinement iterations.
+        max_candidates: Maximum number of candidate matches passed to RANSAC
+            in ``"many"`` mode, or ``None`` for no cap.
     """
 
     def __init__(
@@ -293,6 +295,7 @@ class CosineMatcher:
         ransac_method: str = "ransac",
         local_optimization: bool = True,
         local_optimization_iters: int = 3,
+        max_candidates: int | None = None,
     ) -> None:
         """Initialize the matcher.
 
@@ -308,6 +311,8 @@ class CosineMatcher:
             ransac_method: Robust estimator name.
             local_optimization: Refit and reclassify inliers after RANSAC.
             local_optimization_iters: Maximum local-refinement iterations.
+            max_candidates: Maximum number of candidate matches passed to
+                RANSAC in ``"many"`` mode, or ``None`` for no cap.
 
         Raises:
             ValueError: If the mode, estimator, or threshold is invalid.
@@ -324,6 +329,8 @@ class CosineMatcher:
             raise ValueError(f"unknown RANSAC method: {ransac_method}")
         if local_optimization_iters < 0:
             raise ValueError("local_optimization_iters must be non-negative")
+        if max_candidates is not None and max_candidates < 1:
+            raise ValueError("max_candidates must be positive or None")
         self.mode = mode
         self.top_k = top_k
         self.ratio = ratio
@@ -335,6 +342,7 @@ class CosineMatcher:
         self.ransac_method = ransac_method
         self.local_optimization = local_optimization
         self.local_optimization_iters = local_optimization_iters
+        self.max_candidates = max_candidates
 
     def match(
         self,
@@ -602,4 +610,7 @@ class CosineMatcher:
         order = np.argsort(similarity[rows, columns])[::-1]
         pairs = [(int(rows[index]), int(columns[index])) for index in order]
         scores = [float(similarity[index0, index1]) for index0, index1 in pairs]
+        if self.max_candidates is not None:
+            pairs = pairs[: self.max_candidates]
+            scores = scores[: self.max_candidates]
         return pairs, scores

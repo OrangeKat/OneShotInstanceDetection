@@ -50,12 +50,16 @@ reference side across many queries.
 ## Current defaults
 
 - detector: SuperPoint at 1024 px, 2048 keypoints
-- descriptors: DINOv3 ViT-B/16, zero-based blocks 6 and 9, 1280 px
+- descriptors: DINOv3 ViT-B/16, zero-based blocks 6 and 9, 1280 px,
+  bfloat16 autocast on CUDA
 - debiasing: 4 noise-PCA components
 - sampling: bilinear centre token; neighbor averaging is available but off
-- matching: mutual top-5 cosine candidates, minimum similarity 0.4, MAGSAC + 3 local refinements at 3 px
-- rejection: at least 7 inliers, mean inlier cosine ≥ 0.45, box area ≤ query area, confidence ≥ 10
+- matching: mutual top-5 cosine candidates, minimum similarity 0.4,
+  MAGSAC + 3 local refinements at 3 px; optional candidate cap for speed
+- rejection: at least 7 inliers, mean inlier cosine ≥ 0.45, box area ≤ query area,
+  confidence ≥ 10
 - confidence: inlier count × mean inlier cosine × box-area plausibility
+- reference cache: 32 reference feature sets
 
 The detector is a frozen stand-in. The next model stage is replacing it with the
 project's own keypoint detector once the descriptor and matcher are measured.

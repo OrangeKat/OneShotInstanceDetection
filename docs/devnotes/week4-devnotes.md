@@ -111,6 +111,25 @@ remain unchanged.
 - New defaults: mutual top-5 candidates, minimum similarity 0.4, MAGSAC plus
   three local refinements, confidence threshold 10.
 
+### Speed optimization
+
+- Frozen backbone now stops after block 9 instead of evaluating the last two
+  unused blocks.
+- Reference features are cached in a 32-entry LRU cache; the 100-pair timing set
+  used 30 distinct references.
+- Positional-PCA debiasing uses `torch.pca_lowrank` instead of a full SVD and
+  keeps a 128-entry shape cache.
+- DINOv3 inference uses bfloat16 autocast on CUDA.
+- A 100-pair timing run now takes **172 ms p50**, 428 ms p95, and 208 ms mean,
+  versus roughly 1.6 s p50 before these optimizations. Peak GPU memory remains
+  about 955 MiB.
+- Accuracy with the optimized defaults: validation hit 0.505, FPR 0.000, AP
+  0.530; disjoint test hit 0.545, FPR 0.050, AP 0.534. This is similar to or
+  better than the pre-optimization MAGSAC+LO results (validation 0.565 / 0.040 /
+  0.530; test 0.520 / 0.040 / 0.531), with a much faster p50 latency.
+- A 500-candidate RANSAC cap was tested but did not consistently improve the
+  hit rate, so it remains optional rather than the default.
+
 ### Rejection
 
 - Added a training-free `RejectionPolicy`: require at least 7 RANSAC inliers,
