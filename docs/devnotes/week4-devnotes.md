@@ -82,6 +82,25 @@ remain unchanged.
   0.876 / 0.900 / 0.762 px; LoFTR 0.928 / 0.940 / 0.432 px; FlexGlue
   0.878 / 0.930 / 0.746 px; RoMa 0.970 / 0.750 / 1.303 px.
 
+### Association
+
+- Failure diagnosis with the mutual matcher: validation scores 93 hits, 103
+  wrong geometries, 3 correct geometries lost to rejection, and 1 degenerate
+  homography; the disjoint test scores 84, 109, 4, and 3. Rejection is not the
+  main remaining recall loss; the wrong consensus set is.
+- Mutual ratio and margin filters did not help: cosine margins are too small, and
+  both filters removed useful matches. Many-to-many association was better.
+- Mutual baseline with rejection: validation hit 0.465, FPR 0.040, confidence AP
+  0.444; test hit 0.420, FPR 0.060, confidence AP 0.437.
+- Many top-5 with minimum similarity 0.4 and confidence at least 10: validation
+  hit 0.490, FPR 0.050, confidence AP 0.441; test hit 0.460, FPR 0.060,
+  confidence AP 0.450.
+- Many-to-many raises the match count from roughly 100 to 760-1120 per pair, so
+  RANSAC is more expensive. The old rejection thresholds were far too loose for
+  many mode (FPR 0.46-0.48); the confidence threshold is what makes it usable.
+- New defaults: mutual top-5 candidates, minimum similarity 0.4, confidence
+  threshold 10.
+
 ### Rejection
 
 - Added a training-free `RejectionPolicy`: require at least 7 RANSAC inliers,

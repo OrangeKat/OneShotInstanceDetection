@@ -153,11 +153,13 @@ class RejectionPolicy:
         min_inliers: Minimum number of RANSAC inliers.
         min_mean_inlier_similarity: Minimum mean cosine score among inliers.
         max_box_area_ratio: Maximum predicted box area divided by query area.
+        min_confidence: Minimum detection confidence after the other checks.
     """
 
     min_inliers: int = 7
     min_mean_inlier_similarity: float = 0.45
     max_box_area_ratio: float = 1.0
+    min_confidence: float = 10.0
 
     def __post_init__(self) -> None:
         """Validate threshold values.
@@ -171,6 +173,8 @@ class RejectionPolicy:
             raise ValueError("min_mean_inlier_similarity must be in [0, 1]")
         if self.max_box_area_ratio <= 0.0:
             raise ValueError("max_box_area_ratio must be positive")
+        if self.min_confidence < 0.0:
+            raise ValueError("min_confidence must be non-negative")
 
     def evaluate(
         self,
@@ -223,6 +227,15 @@ class RejectionPolicy:
             return RejectionDecision(
                 accepted=False,
                 reason="implausible_box",
+                inlier_count=matching.inlier_count,
+                mean_inlier_similarity=mean_similarity,
+                box_area_ratio=box_area_ratio,
+                confidence=confidence,
+            )
+        if confidence < self.min_confidence:
+            return RejectionDecision(
+                accepted=False,
+                reason="low_confidence",
                 inlier_count=matching.inlier_count,
                 mean_inlier_similarity=mean_similarity,
                 box_area_ratio=box_area_ratio,
