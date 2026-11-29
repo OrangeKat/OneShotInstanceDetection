@@ -69,6 +69,19 @@ remain unchanged.
   unsolved.
 - New defaults: SuperPoint 1024 px / 2,048 keypoints; DINOv3 blocks 6 and 9 at
   1280 px; 8 debiasing components; mutual cosine matching.
+- Local token-neighbourhood descriptors did not help: on the probe, 3x3 and 5x5
+  averaging fell to 0.20 / 0.15 overall, and centre-plus-mean reached 0.35 versus
+  0.425 for the single centre token.
+- ViT-B/16 at 1280 px improved the Flickr probe to 0.45 overall and 0.90 easy,
+  but the held-out subset only moved from 0.410 / 0.405 / 0.381 to
+  0.440 / 0.431 / 0.403 (hit / AP / IoU). On a 20-sequence, 100-pair HPatches
+  subset, ViT-S scored MMA@3 0.685, HEA@3 0.890, median corner error 0.682 px;
+  ViT-B scored 0.691, 0.880, 0.803 px. The larger backbone is twice as slow and
+  not better at correspondence geometry, so ViT-S remains the default.
+- HPatches context on the same subset: SIFT 0.738 / 0.860 / 0.672 px;
+  SuperPoint+LightGlue 0.837 / 0.890 / 0.814 px; ALIKED+LightGlue
+  0.876 / 0.900 / 0.762 px; LoFTR 0.928 / 0.940 / 0.432 px; FlexGlue
+  0.878 / 0.930 / 0.746 px; RoMa 0.970 / 0.750 / 1.303 px.
 
 ## Model definition
 

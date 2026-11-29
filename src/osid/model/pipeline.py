@@ -93,6 +93,8 @@ class InstancePipeline:
         debias_components: int = 8,
         descriptor_fusion: str = "mean",
         descriptor_channel_standardize: bool = False,
+        descriptor_context_radius: int = 0,
+        descriptor_context_mode: str = "mean",
         matcher_mode: str = "mutual",
         matcher_top_k: int = 5,
         matcher_ratio: float | None = None,
@@ -116,6 +118,8 @@ class InstancePipeline:
             descriptor_fusion: ``"mean"`` or ``"concat"`` across layers.
             descriptor_channel_standardize: Standardize each feature channel
                 spatially before token normalization.
+            descriptor_context_radius: Token-neighborhood radius per keypoint.
+            descriptor_context_mode: ``"mean"`` or ``"center_mean"``.
             matcher_mode: ``"mutual"`` or ``"many"``.
             matcher_top_k: Candidate count per keypoint in ``"many"`` mode.
             matcher_ratio: Optional cosine best/second threshold.
@@ -140,6 +144,8 @@ class InstancePipeline:
             debias_components=debias_components,
             fusion=descriptor_fusion,
             channel_standardize=descriptor_channel_standardize,
+            context_radius=descriptor_context_radius,
+            context_mode=descriptor_context_mode,
             device=device,
             seed=seed,
         )

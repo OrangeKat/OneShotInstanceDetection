@@ -50,6 +50,7 @@ reference side across many queries.
 - detector: SuperPoint at 1024 px, 2048 keypoints
 - descriptors: DINOv3 ViT-S/16, zero-based blocks 6 and 9, 1280 px
 - debiasing: 8 noise-PCA components
+- sampling: bilinear centre token; neighbor averaging is available but off
 - matching: mutual cosine nearest neighbours, then RANSAC at 3 px
 
 The detector is a frozen stand-in. The next model stage is replacing it with the

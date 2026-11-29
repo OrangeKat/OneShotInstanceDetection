@@ -27,6 +27,8 @@ class DinoV3Descriptor:
         debias_components: Number of noise-PCA components projected out.
         fusion: ``"mean"`` or ``"concat"`` across selected layers.
         channel_standardize: Whether to standardize each channel spatially.
+        context_radius: Token-neighborhood radius around each keypoint.
+        context_mode: ``"mean"`` or ``"center_mean"`` neighborhood descriptor.
         device: Torch device used for feature extraction.
     """
 
@@ -40,6 +42,8 @@ class DinoV3Descriptor:
         debias_components: int = 8,
         fusion: str = "mean",
         channel_standardize: bool = False,
+        context_radius: int = 0,
+        context_mode: str = "mean",
         device: str | torch.device | None = None,
         seed: int = 0,
     ) -> None:
@@ -54,21 +58,31 @@ class DinoV3Descriptor:
             fusion: ``"mean"`` or ``"concat"`` across selected layers.
             channel_standardize: Divide each channel by its spatial standard
                 deviation before token normalization.
+            context_radius: Token-neighborhood radius around each keypoint.
+                Zero samples only the bilinear centre token.
+            context_mode: ``"mean"`` to average the neighborhood, or
+                ``"center_mean"`` to concatenate the centre with the mean.
             device: Torch device, or ``None`` for automatic selection.
             seed: Deterministic seed for the noise-image PCA basis.
 
         Raises:
             ValueError: If no layers are requested, an index is out of range,
-                or the fusion mode is unknown.
+                the fusion mode is unknown, or the context settings are invalid.
         """
         if fusion not in {"mean", "concat"}:
             raise ValueError(f"unknown layer fusion mode: {fusion}")
+        if context_radius < 0:
+            raise ValueError("context_radius must be non-negative")
+        if context_mode not in {"mean", "center_mean"}:
+            raise ValueError(f"unknown context mode: {context_mode}")
         self.model_name = model_name
         self.image_size = image_size
         self.layers = (layers,) if isinstance(layers, int) else tuple(sorted(layers))
         self.debias_components = debias_components
         self.fusion = fusion
         self.channel_standardize = channel_standardize
+        self.context_radius = context_radius
+        self.context_mode = context_mode
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "cpu")
         )
@@ -106,7 +120,11 @@ class DinoV3Descriptor:
             Number of channels in the fused feature map.
         """
         channels = int(self.model.num_features)
-        return channels * len(self.layers) if self.fusion == "concat" else channels
+        if self.fusion == "concat":
+            channels *= len(self.layers)
+        if self.context_radius > 0 and self.context_mode == "center_mean":
+            channels *= 2
+        return channels
 
     def describe(self, image: np.ndarray, keypoints: np.ndarray) -> np.ndarray:
         """Describe keypoints with frozen DINOv3 features.
@@ -148,7 +166,42 @@ class DinoV3Descriptor:
         grid[:, 0] = 2.0 * (points[:, 0] + 0.5) / original_width - 1.0
         grid[:, 1] = 2.0 * (points[:, 1] + 0.5) / original_height - 1.0
 
-        sample_grid = torch.from_numpy(grid).to(self.device)
+        descriptors = self._sample(
+            features,
+            grid,
+            feature_height,
+            feature_width,
+        )
+        return descriptors.cpu().numpy().astype(np.float32, copy=False)
+
+    def _sample(
+        self,
+        features: torch.Tensor,
+        grid: np.ndarray,
+        feature_height: int,
+        feature_width: int,
+    ) -> torch.Tensor:
+        """Sample centre or neighborhood descriptors at normalized coordinates.
+
+        Args:
+            features: Debiased ``(1, C, H, W)`` feature map.
+            grid: ``(N, 2)`` normalized centre coordinates.
+            feature_height: Feature-map height.
+            feature_width: Feature-map width.
+
+        Returns:
+            ``(N, D)`` normalized descriptors on the target device.
+        """
+        offsets = [
+            (offset_x, offset_y)
+            for offset_y in range(-self.context_radius, self.context_radius + 1)
+            for offset_x in range(-self.context_radius, self.context_radius + 1)
+        ]
+        neighbor_grid = np.empty((len(grid), len(offsets), 2), dtype=np.float32)
+        for index, (offset_x, offset_y) in enumerate(offsets):
+            neighbor_grid[:, index, 0] = grid[:, 0] + 2.0 * offset_x / feature_width
+            neighbor_grid[:, index, 1] = grid[:, 1] + 2.0 * offset_y / feature_height
+        sample_grid = torch.from_numpy(neighbor_grid).to(self.device)
         sample_grid = sample_grid.view(1, -1, 1, 2)
         sampled = functional.grid_sample(
             features,
@@ -157,9 +210,16 @@ class DinoV3Descriptor:
             padding_mode="border",
             align_corners=False,
         )
-        descriptors = sampled[0, :, :, 0].transpose(0, 1)
-        descriptors = functional.normalize(descriptors, p=2, dim=1)
-        return descriptors.cpu().numpy().astype(np.float32, copy=False)
+        sampled = sampled[0, :, :, 0].transpose(0, 1)
+        sampled = sampled.reshape(len(grid), len(offsets), -1)
+        centre = sampled[:, offsets.index((0, 0)), :]
+        if self.context_radius == 0:
+            descriptors = centre
+        elif self.context_mode == "center_mean":
+            descriptors = torch.cat([centre, sampled.mean(dim=1)], dim=1)
+        else:
+            descriptors = sampled.mean(dim=1)
+        return functional.normalize(descriptors, p=2, dim=1)
 
     def _prepare(self, image: np.ndarray) -> torch.Tensor:
         """Resize, normalize, and move one image to the target device.
