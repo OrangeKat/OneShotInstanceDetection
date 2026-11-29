@@ -26,12 +26,18 @@ remain unchanged.
   `extract` / `match_features`.
 - First 40-pair probe: 20 Flickr pairs that all eight baselines miss and 20 that
   all eight solve, matched by class and object size. With SuperPoint at 1024 px,
-  1,024 keypoints, DINOv3 at 640 px using zero-based blocks 6/9/11, four
-  debiasing components, and mutual cosine matching: hard hit rate **0.000**,
-  easy hit rate **0.450**, mean inliers 7.8 / 17.5.
-- The pipeline runs end to end, but the easy half is below the eight baselines,
-  so descriptor construction and association are still the bottleneck. The
-  detector replacement remains deferred until that gap is understood.
+  2,048 keypoints, DINOv3 at 640 px using zero-based blocks 6/9/11, four
+  debiasing components, and mutual cosine matching: overall hit **0.250**, hard
+  **0.050**, easy **0.450**, mean IoU **0.266**, mean inliers **12.8**.
+- Every baseline scores 0.500 overall on this curated split by construction
+  (0/20 hard, 20/20 easy). Against the detector-matched
+  `superpoint_lightglue` baseline, ours is 0.250 vs 0.500 overall and 0.450 vs
+  1.000 on easy pairs, with 12.8 vs 90.8 mean inliers. All 30 failures are
+  geometric (29 wrong box, 1 degenerate homography); there are no no-match
+  failures, so candidate generation works but the wrong consensus set wins.
+- The easy half is below every baseline, so descriptor construction and
+  association are still the bottleneck. The detector replacement remains
+  deferred until that gap is understood.
 
 ## Model definition
 
