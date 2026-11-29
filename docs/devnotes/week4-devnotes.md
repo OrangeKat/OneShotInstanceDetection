@@ -94,8 +94,15 @@ remain unchanged.
   rejection hit 0.440, AP 0.425, false-positive rate 1.000; with rejection hit
   0.420, AP 0.430, false-positive rate 0.060.
 - This brings rejection close to FlexGlue's 0.04 false-positive rate and well
-  below SIFT's 0.31, at a cost of 2-3 hit-rate points. Detection confidence is
-  still ranked by inlier count, so AP moves only slightly.
+  below SIFT's 0.31, at a cost of 2-3 hit-rate points.
+- Added a ranking confidence score:
+  `inlier_count * mean_inlier_similarity * max(0, 1 - min(box_area_ratio, 1))`.
+  With the same rejection policy, confidence-ranked AP rises from 0.440 to
+  0.444 on validation and from 0.428 to 0.437 on the disjoint test set.
+- A pure confidence threshold of 3.0 rejects all validation negatives and 95%
+  of test negatives, with AP 0.444 / 0.438 and hit 0.455 / 0.405. The current
+  threshold policy keeps more hits, so confidence is exposed for ranking rather
+  than replacing the acceptance thresholds.
 
 ## Model definition
 

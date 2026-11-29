@@ -14,6 +14,7 @@ from osid.model.matcher import (
     MatcherResult,
     RejectionDecision,
     RejectionPolicy,
+    detection_confidence,
 )
 from osid.model.pipeline import ImageFeatures, InstancePipeline, PipelineResult
 
@@ -31,5 +32,6 @@ __all__ = [
     "PipelineResult",
     "RejectionDecision",
     "RejectionPolicy",
+    "detection_confidence",
     "make_detector",
 ]

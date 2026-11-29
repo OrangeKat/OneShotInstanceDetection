@@ -20,7 +20,12 @@ import numpy as np
 
 from osid.model.descriptor import DinoV3Descriptor
 from osid.model.detector import KeypointDetector, make_detector
-from osid.model.matcher import CosineMatcher, MatcherResult, RejectionPolicy
+from osid.model.matcher import (
+    CosineMatcher,
+    MatcherResult,
+    RejectionPolicy,
+    detection_confidence,
+)
 
 __all__ = ["ImageFeatures", "InstancePipeline", "PipelineResult"]
 
@@ -60,6 +65,7 @@ class PipelineResult:
         predicted_box: Axis-aligned query box, or ``None``.
         accepted: Whether the rejection policy accepted the prediction.
         rejection_reason: Rejection reason, or ``None`` when accepted.
+        confidence: Detection ranking score.
     """
 
     keypoints0: np.ndarray
@@ -75,6 +81,7 @@ class PipelineResult:
     predicted_box: tuple[float, float, float, float] | None
     accepted: bool = True
     rejection_reason: str | None = None
+    confidence: float = 0.0
 
 
 class InstancePipeline:
@@ -235,6 +242,11 @@ class InstancePipeline:
         if self.rejection is None:
             accepted = raw_box is not None
             reason = None if accepted else "no_box"
+            confidence = detection_confidence(
+                matching,
+                raw_box,
+                query_features.image_shape,
+            )
         else:
             decision = self.rejection.evaluate(
                 matching,
@@ -243,6 +255,7 @@ class InstancePipeline:
             )
             accepted = decision.accepted
             reason = decision.reason
+            confidence = decision.confidence
         return PipelineResult(
             keypoints0=reference_features.keypoints,
             keypoints1=query_features.keypoints,
@@ -257,6 +270,7 @@ class InstancePipeline:
             predicted_box=raw_box if accepted else None,
             accepted=accepted,
             rejection_reason=reason,
+            confidence=confidence,
         )
 
     def _predict_box(

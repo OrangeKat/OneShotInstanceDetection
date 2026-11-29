@@ -14,6 +14,7 @@ __all__ = [
     "MatcherResult",
     "RejectionDecision",
     "RejectionPolicy",
+    "detection_confidence",
 ]
 
 
@@ -74,6 +75,7 @@ class RejectionDecision:
         inlier_count: Number of RANSAC inliers.
         mean_inlier_similarity: Mean cosine score of inlier matches.
         box_area_ratio: Predicted box area divided by the query image area.
+        confidence: Ranking score for accepted detections.
     """
 
     accepted: bool
@@ -81,6 +83,66 @@ class RejectionDecision:
     inlier_count: int
     mean_inlier_similarity: float
     box_area_ratio: float
+    confidence: float
+
+
+def detection_confidence(
+    matching: MatcherResult,
+    box: tuple[float, float, float, float] | None,
+    query_shape: tuple[int, int],
+) -> float:
+    """Score a detection by support, similarity, and box plausibility.
+
+    Args:
+        matching: Descriptor association and geometry.
+        box: Predicted query box, or ``None``.
+        query_shape: ``(height, width)`` of the query image.
+
+    Returns:
+        A non-negative ranking score; zero when no usable box exists.
+    """
+    if box is None:
+        return 0.0
+    similarity = max(0.0, _mean_inlier_similarity(matching))
+    area_ratio = _box_area_ratio(box, query_shape)
+    plausibility = max(0.0, 1.0 - min(area_ratio, 1.0))
+    return float(matching.inlier_count * similarity * plausibility)
+
+
+def _mean_inlier_similarity(matching: MatcherResult) -> float:
+    """Return the mean cosine score among RANSAC inliers.
+
+    Args:
+        matching: Descriptor association and geometry.
+
+    Returns:
+        Mean inlier similarity, or zero when no inliers exist.
+    """
+    scores = np.asarray(matching.scores, dtype=np.float32)
+    if matching.inlier_mask is None or len(scores) != len(matching.inlier_mask):
+        return 0.0
+    inlier_scores = scores[np.asarray(matching.inlier_mask, dtype=bool)]
+    return float(inlier_scores.mean()) if len(inlier_scores) else 0.0
+
+
+def _box_area_ratio(
+    box: tuple[float, float, float, float] | None,
+    query_shape: tuple[int, int],
+) -> float:
+    """Return predicted box area divided by query image area.
+
+    Args:
+        box: Predicted query box, or ``None``.
+        query_shape: ``(height, width)`` of the query image.
+
+    Returns:
+        Box area ratio, or zero when no box exists.
+    """
+    if box is None:
+        return 0.0
+    query_area = max(1.0, float(query_shape[0] * query_shape[1]))
+    box_area = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+    return box_area / query_area
 
 
 @dataclass(frozen=True)
@@ -126,18 +188,9 @@ class RejectionPolicy:
         Returns:
             Acceptance decision and the features used to make it.
         """
-        scores = np.asarray(matching.scores, dtype=np.float32)
-        if matching.inlier_mask is None or len(scores) != len(matching.inlier_mask):
-            inlier_scores = np.zeros((0,), dtype=np.float32)
-        else:
-            inlier_scores = scores[np.asarray(matching.inlier_mask, dtype=bool)]
-        mean_similarity = float(inlier_scores.mean()) if len(inlier_scores) else 0.0
-
-        box_area_ratio = 0.0
-        if box is not None:
-            query_area = max(1.0, float(query_shape[0] * query_shape[1]))
-            box_area = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
-            box_area_ratio = box_area / query_area
+        mean_similarity = _mean_inlier_similarity(matching)
+        box_area_ratio = _box_area_ratio(box, query_shape)
+        confidence = detection_confidence(matching, box, query_shape)
 
         if box is None:
             return RejectionDecision(
@@ -146,6 +199,7 @@ class RejectionPolicy:
                 inlier_count=matching.inlier_count,
                 mean_inlier_similarity=mean_similarity,
                 box_area_ratio=box_area_ratio,
+                confidence=confidence,
             )
         if matching.inlier_count < self.min_inliers:
             return RejectionDecision(
@@ -154,6 +208,7 @@ class RejectionPolicy:
                 inlier_count=matching.inlier_count,
                 mean_inlier_similarity=mean_similarity,
                 box_area_ratio=box_area_ratio,
+                confidence=confidence,
             )
         if mean_similarity < self.min_mean_inlier_similarity:
             return RejectionDecision(
@@ -162,6 +217,7 @@ class RejectionPolicy:
                 inlier_count=matching.inlier_count,
                 mean_inlier_similarity=mean_similarity,
                 box_area_ratio=box_area_ratio,
+                confidence=confidence,
             )
         if box_area_ratio > self.max_box_area_ratio:
             return RejectionDecision(
@@ -170,6 +226,7 @@ class RejectionPolicy:
                 inlier_count=matching.inlier_count,
                 mean_inlier_similarity=mean_similarity,
                 box_area_ratio=box_area_ratio,
+                confidence=confidence,
             )
         return RejectionDecision(
             accepted=True,
@@ -177,6 +234,7 @@ class RejectionPolicy:
             inlier_count=matching.inlier_count,
             mean_inlier_similarity=mean_similarity,
             box_area_ratio=box_area_ratio,
+            confidence=confidence,
         )
 
 

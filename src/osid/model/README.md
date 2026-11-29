@@ -41,7 +41,7 @@ result = pipeline.match(reference_rgb, query_rgb)
 
 print(result.match_count, result.inlier_count)
 print(result.accepted, result.rejection_reason)
-print(result.predicted_box)
+print(result.confidence, result.predicted_box)
 ```
 
 Use `pipeline.extract(image)` and `pipeline.match_features(...)` to cache the
@@ -55,6 +55,7 @@ reference side across many queries.
 - sampling: bilinear centre token; neighbor averaging is available but off
 - matching: mutual cosine nearest neighbours, then RANSAC at 3 px
 - rejection: at least 7 inliers, mean inlier cosine ≥ 0.45, box area ≤ query area
+- confidence: inlier count × mean inlier cosine × box-area plausibility
 
 The detector is a frozen stand-in. The next model stage is replacing it with the
 project's own keypoint detector once the descriptor and matcher are measured.
