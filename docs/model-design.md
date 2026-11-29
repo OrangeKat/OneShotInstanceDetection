@@ -85,17 +85,17 @@ Phase 0 uses option 1, because it needs to run this week.
 
 ## 6. Architecture options
 
-The Stage A implementation that this document originally accompanied has been
-removed while the model is rebuilt from scratch; the design below remains the
-starting hypothesis for that rebuild.
+The original Stage A implementation was removed for a clean restart. A new
+modular scaffold now implements the same separation of detection, description,
+and matching in `src/osid/model/`; the design below remains the working hypothesis.
 
 **A. Boundary-aware detector and descriptor, separate matcher.** A per-image
 network that emits keypoints and descriptors, with matching left as a replaceable
 stage: ratio-tested mutual nearest neighbours first, a learned matcher later.
 Smallest change, directly testable against the current numbers, and it isolates
-the claim: if A does not help, the idea is wrong for this data. Planned for
-`src/osid/model/` as `DetectorDescriptor`, with `BenchmarkAdapter` supplying the
-matcher for the harness.
+the claim: if A does not help, the idea is wrong for this data. Implemented in
+`src/osid/model/` as `InstancePipeline`, with separate detector, descriptor, and
+matcher modules.
 
 **B. Joint detector and descriptor.** A SuperPoint-style network whose detector
 head is supervised on boundaries and whose descriptor head is trained on the

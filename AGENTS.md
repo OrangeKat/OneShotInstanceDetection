@@ -40,7 +40,7 @@ One devlog per week, kept in `docs/devnotes/` and summarized on LinkedIn.
 | `src/osid/benchmark/matchers/lightglue/_vendor/` | vendored LightGlue components (Apache 2.0) |
 | `src/osid/benchmark/matchers/roma/_vendor/` | vendored RoMa inference code (MIT) |
 | `src/osid/benchmark/matchers/flexglue/_vendor/` | vendored FlexGlue inference code (MIT) |
-| `src/osid/model/` | reserved for the model under development; currently absent while being rebuilt |
+| `src/osid/model/` | one-shot pipeline: detector, DINOv3 descriptor, cosine matcher |
 | `src/osid/analysis/` | failure-analysis data, metrics, plots, tables, report |
 | `src/osid/ui/` | local pair inspector and reference picker served by `main.py ui` |
 | `configs/` | committed review state, e.g. `references.json` |

@@ -16,6 +16,23 @@ model package into `src/osid/ui/`, where `main.py` already expected it, so
 `main.py ui` still works. The benchmark, analysis harness, and design document
 remain unchanged.
 
+## New pipeline scaffold
+
+- Rebuilt the model as four focused modules: `detector.py` (SuperPoint, ALIKED,
+  or SIFT keypoints), `descriptor.py` (frozen DINOv3 patch tokens with noise-PCA
+  debiasing and bilinear sampling), `matcher.py` (mutual or many-to-many cosine
+  association plus RANSAC), and `pipeline.py` (composition and box projection).
+- The reference side can be extracted once and reused with
+  `extract` / `match_features`.
+- First 40-pair probe: 20 Flickr pairs that all eight baselines miss and 20 that
+  all eight solve, matched by class and object size. With SuperPoint at 1024 px,
+  1,024 keypoints, DINOv3 at 640 px using zero-based blocks 6/9/11, four
+  debiasing components, and mutual cosine matching: hard hit rate **0.000**,
+  easy hit rate **0.450**, mean inliers 7.8 / 17.5.
+- The pipeline runs end to end, but the easy half is below the eight baselines,
+  so descriptor construction and association are still the bottleneck. The
+  detector replacement remains deferred until that gap is understood.
+
 ## Model definition
 
 - The model takes a pair of images — one query, one reference — and outputs

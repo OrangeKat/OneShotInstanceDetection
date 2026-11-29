@@ -1,0 +1,56 @@
+# osid/model
+
+The one-shot instance pipeline: keypoints, frozen DINOv3 descriptors, cosine
+association, and robust geometry.
+
+```text
+reference crop ─┐
+                ├─ detector.py ─► keypoints ─┐
+query image ────┘                           ├─ descriptor.py ─► descriptors
+                └─ frozen DINOv3 ───────────┘
+                                                   │
+                                                   ▼
+                                            matcher.py
+                                  cosine association + RANSAC
+                                                   │
+                                                   ▼
+                                  pipeline.py → box, homography, diagnostics
+```
+
+## Files
+
+| File | Responsibility |
+|---|---|
+| `detector.py` | SuperPoint, ALIKED, or SIFT keypoints in original pixels |
+| `descriptor.py` | frozen DINOv3 layers, noise-PCA debiasing, interpolation at keypoints |
+| `matcher.py` | mutual or many-to-many cosine association, RANSAC homography |
+| `pipeline.py` | composes the stages and projects the reference box into the query |
+
+The components are intentionally independent. A new detector only has to return
+`Detections`; a new descriptor only has to sample descriptors at keypoints; a new
+matcher only has to return `MatcherResult`.
+
+## Quick use
+
+```python
+from osid.model import InstancePipeline
+
+pipeline = InstancePipeline(detector="superpoint")
+result = pipeline.match(reference_rgb, query_rgb)
+
+print(result.match_count, result.inlier_count)
+print(result.predicted_box)
+```
+
+Use `pipeline.extract(image)` and `pipeline.match_features(...)` to cache the
+reference side across many queries.
+
+## Current defaults
+
+- detector: SuperPoint at 1024 px, 2048 keypoints
+- descriptors: DINOv3 ViT-S/16, zero-based blocks 6, 9, and 11, 640 px
+- debiasing: 4 noise-PCA components
+- matching: mutual cosine nearest neighbours, then RANSAC at 3 px
+
+The detector is a frozen stand-in. The next model stage is replacing it with the
+project's own keypoint detector once the descriptor and matcher are measured.

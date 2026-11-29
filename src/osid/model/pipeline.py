@@ -1,0 +1,255 @@
+"""End-to-end one-shot instance pipeline.
+
+The pipeline composes three independently testable stages:
+
+1. :mod:`osid.model.detector` detects keypoints per image.
+2. :mod:`osid.model.descriptor` describes those keypoints with frozen DINOv3.
+3. :mod:`osid.model.matcher` associates descriptors and estimates a homography.
+
+Only the pipeline knows how the stages fit together. This keeps each component
+replaceable and measurable on its own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from osid.model.descriptor import DinoV3Descriptor
+from osid.model.detector import KeypointDetector, make_detector
+from osid.model.matcher import CosineMatcher, MatcherResult
+
+__all__ = ["ImageFeatures", "InstancePipeline", "PipelineResult"]
+
+
+@dataclass(frozen=True)
+class ImageFeatures:
+    """Per-image detector and descriptor output.
+
+    Attributes:
+        keypoints: ``(N, 2)`` keypoints in original pixels.
+        keypoint_scores: ``(N,)`` detector confidence.
+        descriptors: ``(N, D)`` L2-normalized descriptors.
+    """
+
+    keypoints: np.ndarray
+    keypoint_scores: np.ndarray
+    descriptors: np.ndarray
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    """Full reference-to-query pipeline result.
+
+    Attributes:
+        keypoints0: Reference keypoints, shape ``(N, 2)``.
+        keypoints1: Query keypoints, shape ``(M, 2)``.
+        keypoint_scores0: Reference detector scores.
+        keypoint_scores1: Query detector scores.
+        matches: Matched ``(reference_index, query_index)`` pairs.
+        scores: Descriptor similarity per match.
+        homography: Reference-to-query homography, or ``None``.
+        inlier_mask: Boolean RANSAC mask aligned with ``matches``.
+        match_count: Number of descriptor-space matches.
+        inlier_count: Number of RANSAC inliers.
+        predicted_box: Axis-aligned query box, or ``None``.
+    """
+
+    keypoints0: np.ndarray
+    keypoints1: np.ndarray
+    keypoint_scores0: np.ndarray
+    keypoint_scores1: np.ndarray
+    matches: tuple[tuple[int, int], ...]
+    scores: tuple[float, ...]
+    homography: np.ndarray | None
+    inlier_mask: np.ndarray | None
+    match_count: int
+    inlier_count: int
+    predicted_box: tuple[float, float, float, float] | None
+
+
+class InstancePipeline:
+    """Compose detection, description, matching, and box prediction.
+
+    Attributes:
+        name: Pipeline name.
+        detector: Keypoint detector.
+        descriptor: DINOv3 descriptor extractor.
+        matcher: Cosine matcher and robust geometry estimator.
+    """
+
+    def __init__(
+        self,
+        *,
+        detector: str = "superpoint",
+        max_keypoints: int = 2048,
+        detector_resize: int = 1024,
+        descriptor_model: str = "vit_small_patch16_dinov3",
+        descriptor_image_size: int = 640,
+        descriptor_layers: Sequence[int] | int = (6, 9, 11),
+        debias_components: int = 4,
+        matcher_mode: str = "mutual",
+        matcher_top_k: int = 5,
+        matcher_ratio: float | None = None,
+        matcher_margin: float = 0.0,
+        matcher_min_similarity: float = 0.0,
+        ransac_threshold: float = 3.0,
+        device: str | None = None,
+        pretrained: bool = True,
+        seed: int = 0,
+    ) -> None:
+        """Build the full pipeline.
+
+        Args:
+            detector: ``"superpoint"``, ``"aliked"``, or ``"sift"``.
+            max_keypoints: Keypoint budget per image.
+            detector_resize: Long-side size for learned detectors.
+            descriptor_model: timm DINOv3 model name.
+            descriptor_image_size: Long-side DINOv3 input size.
+            descriptor_layers: Transformer blocks to fuse.
+            debias_components: Positional PCA components to remove.
+            matcher_mode: ``"mutual"`` or ``"many"``.
+            matcher_top_k: Candidate count per keypoint in ``"many"`` mode.
+            matcher_ratio: Optional cosine best/second threshold.
+            matcher_margin: Optional minimum cosine gap.
+            matcher_min_similarity: Minimum accepted cosine similarity.
+            ransac_threshold: RANSAC reprojection threshold in pixels.
+            device: Torch device, or ``None`` for automatic selection.
+            pretrained: Load pretrained DINOv3 weights.
+            seed: Deterministic seed for descriptor debiasing.
+        """
+        self.detector: KeypointDetector = make_detector(
+            detector,
+            max_keypoints=max_keypoints,
+            detector_resize=detector_resize,
+            device=device,
+        )
+        self.descriptor = DinoV3Descriptor(
+            model_name=descriptor_model,
+            pretrained=pretrained,
+            image_size=descriptor_image_size,
+            layers=descriptor_layers,
+            debias_components=debias_components,
+            device=device,
+            seed=seed,
+        )
+        self.matcher = CosineMatcher(
+            mode=matcher_mode,
+            top_k=matcher_top_k,
+            ratio=matcher_ratio,
+            min_margin=matcher_margin,
+            min_similarity=matcher_min_similarity,
+            ransac_threshold=ransac_threshold,
+        )
+        self.name = f"osid_dinov3_{detector}"
+
+    def extract(self, image: np.ndarray) -> ImageFeatures:
+        """Detect and describe one image.
+
+        Args:
+            image: RGB image.
+
+        Returns:
+            Keypoints, detector scores, and descriptors.
+        """
+        detections = self.detector.detect(image)
+        descriptors = self.descriptor.describe(image, detections.keypoints)
+        return ImageFeatures(
+            keypoints=detections.keypoints,
+            keypoint_scores=detections.scores,
+            descriptors=descriptors,
+        )
+
+    def match(self, reference: np.ndarray, query: np.ndarray) -> PipelineResult:
+        """Match a reference crop against a query image.
+
+        Args:
+            reference: RGB reference crop.
+            query: RGB query image.
+
+        Returns:
+            Matches, homography, and the projected reference box.
+        """
+        reference_features = self.extract(reference)
+        query_features = self.extract(query)
+        return self.match_features(
+            reference_features,
+            query_features,
+            reference.shape[:2],
+        )
+
+    def match_features(
+        self,
+        reference_features: ImageFeatures,
+        query_features: ImageFeatures,
+        reference_shape: tuple[int, int],
+    ) -> PipelineResult:
+        """Match precomputed image features.
+
+        This entry point lets a caller cache the reference features across many
+        queries instead of running detection and description again.
+
+        Args:
+            reference_features: Precomputed reference features.
+            query_features: Precomputed query features.
+            reference_shape: ``(height, width)`` of the reference crop.
+
+        Returns:
+            Matches, homography, and the projected reference box.
+        """
+        matching = self.matcher.match(
+            reference_features.keypoints,
+            query_features.keypoints,
+            reference_features.descriptors,
+            query_features.descriptors,
+        )
+        box = self._predict_box(reference_shape, matching)
+        return PipelineResult(
+            keypoints0=reference_features.keypoints,
+            keypoints1=query_features.keypoints,
+            keypoint_scores0=reference_features.keypoint_scores,
+            keypoint_scores1=query_features.keypoint_scores,
+            matches=matching.pairs,
+            scores=matching.scores,
+            homography=matching.homography,
+            inlier_mask=matching.inlier_mask,
+            match_count=len(matching.pairs),
+            inlier_count=matching.inlier_count,
+            predicted_box=box,
+        )
+
+    def _predict_box(
+        self,
+        reference_shape: tuple[int, int],
+        matching: MatcherResult,
+    ) -> tuple[float, float, float, float] | None:
+        """Project the reference-crop corners into the query image.
+
+        Args:
+            reference_shape: ``(height, width)`` of the reference crop.
+            matching: Matcher output with an optional homography.
+
+        Returns:
+            Axis-aligned ``(x1, y1, x2, y2)`` box, or ``None``.
+        """
+        if matching.homography is None:
+            return None
+        height, width = reference_shape
+        corners = np.asarray(
+            [[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]],
+            dtype=np.float32,
+        )
+        projected = cv2.perspectiveTransform(
+            corners.reshape(1, -1, 2),
+            matching.homography,
+        ).reshape(-1, 2)
+        if not np.isfinite(projected).all():
+            return None
+        x1, y1 = projected.min(axis=0)
+        x2, y2 = projected.max(axis=0)
+        if x2 <= x1 or y2 <= y1:
+            return None
+        return (float(x1), float(y1), float(x2), float(y2))

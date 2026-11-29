@@ -2,8 +2,7 @@
 
 Everything that measures. This package is the harness: it knows how to run a
 matcher over a manifest and how to score the result. It does not contain the
-model under development — that will live in [`../model/`](../model/), once the
-restart is underway.
+model under development — that lives in [`../model/`](../model/).
 
 ## Files
 
