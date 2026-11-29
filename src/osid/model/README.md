@@ -48,8 +48,8 @@ reference side across many queries.
 ## Current defaults
 
 - detector: SuperPoint at 1024 px, 2048 keypoints
-- descriptors: DINOv3 ViT-S/16, zero-based blocks 6 and 9, 1280 px
-- debiasing: 8 noise-PCA components
+- descriptors: DINOv3 ViT-B/16, zero-based blocks 6 and 9, 1280 px
+- debiasing: 4 noise-PCA components
 - sampling: bilinear centre token; neighbor averaging is available but off
 - matching: mutual cosine nearest neighbours, then RANSAC at 3 px
 

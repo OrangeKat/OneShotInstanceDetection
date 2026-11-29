@@ -47,37 +47,36 @@ remain unchanged.
 
 ### Descriptor ablations
 
-- Layer choice: block 11 hurts. On the 40-pair probe at 640 px, blocks
-  `(6,)`, `(9,)`, `(11,)`, `(6,9)`, `(9,11)`, and `(6,9,11)` gave overall hit
-  rates 0.225, 0.275, 0.125, 0.250, 0.175, and 0.250 before resolution tuning.
-- Debiasing: removing 8 noise-PCA components worked better than 4; 12 and 16
-  reduced the easy hit rate again.
-- Resolution: the biggest single gain. With blocks `(6,9)` and 8 debiasing
-  components, the probe went from overall 0.325 at 640 px to 0.425 at 1280 px.
-  1536 px did not improve it further.
+- Layer choice: block 11 hurts. On the 40-pair probe at 640 px with ViT-S,
+  blocks `(6,)`, `(9,)`, `(11,)`, `(6,9)`, `(9,11)`, and `(6,9,11)` gave
+  overall hit rates 0.225, 0.275, 0.125, 0.250, 0.175, and 0.250 before
+  resolution tuning.
+- Debiasing: for ViT-S, 8 noise-PCA components beat 4; for ViT-B, 4 beat 8.
+- Resolution: the biggest single gain. ViT-S with blocks `(6,9)` went from
+  overall 0.325 at 640 px to 0.425 at 1280 px; 1536 px did not improve it
+  further.
 - Layer fusion and channel standardization did not beat plain normalized mean
   fusion. Concat improved inlier count but not hit rate.
-- New probe result: overall **0.425**, hard **0.100**, easy **0.750**, mean IoU
-  **0.422**, mean inliers **17.9**.
-- Held-out validation (200 positives + 100 negatives, probe pairs excluded,
-  seed 0): hit **0.235 -> 0.410**, AP@0.5 **0.239 -> 0.405**, mean IoU
-  **0.250 -> 0.381**. The baselines on the same subset are still ahead: SIFT
-  0.550 / 0.495 / 0.462, SuperPoint+LightGlue 0.590 / 0.529 / 0.492, RoMa
-  0.830 / 0.771 / 0.679.
-- False-positive rate on the 100 negatives remains **1.000**: the pipeline
-  always returns a box. Descriptor quality improved, but rejection is still
-  unsolved.
-- New defaults: SuperPoint 1024 px / 2,048 keypoints; DINOv3 blocks 6 and 9 at
-  1280 px; 8 debiasing components; mutual cosine matching.
+- ViT-S reference result: probe overall **0.425**, hard **0.100**, easy
+  **0.750**, mean IoU **0.422**, mean inliers **17.9**. Held-out validation
+  (200 positives + 100 negatives, probe pairs excluded, seed 0): hit **0.410**,
+  AP@0.5 **0.405**, mean IoU **0.381**.
+- ViT-B-specific tuning at 1280 px, blocks `(6,9)`, 4 debiasing components:
+  probe overall **0.475**, hard **0.050**, easy **0.900**, mean IoU **0.445**,
+  mean inliers **19.8**. Held-out validation: hit **0.485**, AP@0.5 **0.436**,
+  mean IoU **0.414**.
+- On the 20-sequence, 100-pair HPatches subset, ViT-S scores MMA@3 0.685,
+  HEA@3 0.890, median corner error 0.682 px; ViT-B scores 0.689, 0.890,
+  0.760 px. ViT-B is about twice as slow and slightly worse at HPatches corner
+  error, but clearly better on the Flickr validation, so it is the new default.
 - Local token-neighbourhood descriptors did not help: on the probe, 3x3 and 5x5
   averaging fell to 0.20 / 0.15 overall, and centre-plus-mean reached 0.35 versus
   0.425 for the single centre token.
-- ViT-B/16 at 1280 px improved the Flickr probe to 0.45 overall and 0.90 easy,
-  but the held-out subset only moved from 0.410 / 0.405 / 0.381 to
-  0.440 / 0.431 / 0.403 (hit / AP / IoU). On a 20-sequence, 100-pair HPatches
-  subset, ViT-S scored MMA@3 0.685, HEA@3 0.890, median corner error 0.682 px;
-  ViT-B scored 0.691, 0.880, 0.803 px. The larger backbone is twice as slow and
-  not better at correspondence geometry, so ViT-S remains the default.
+- False-positive rate on the 100 negatives remains **1.000**: the pipeline
+  always returns a box. Descriptor quality improved, but rejection is still
+  unsolved.
+- New defaults: SuperPoint 1024 px / 2,048 keypoints; DINOv3 ViT-B/16 blocks 6
+  and 9 at 1280 px; 4 debiasing components; mutual cosine matching.
 - HPatches context on the same subset: SIFT 0.738 / 0.860 / 0.672 px;
   SuperPoint+LightGlue 0.837 / 0.890 / 0.814 px; ALIKED+LightGlue
   0.876 / 0.900 / 0.762 px; LoFTR 0.928 / 0.940 / 0.432 px; FlexGlue

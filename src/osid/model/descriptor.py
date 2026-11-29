@@ -35,11 +35,11 @@ class DinoV3Descriptor:
     def __init__(
         self,
         *,
-        model_name: str = "vit_small_patch16_dinov3",
+        model_name: str = "vit_base_patch16_dinov3",
         pretrained: bool = True,
         image_size: int = 1280,
         layers: Sequence[int] | int = (6, 9),
-        debias_components: int = 8,
+        debias_components: int = 4,
         fusion: str = "mean",
         channel_standardize: bool = False,
         context_radius: int = 0,
