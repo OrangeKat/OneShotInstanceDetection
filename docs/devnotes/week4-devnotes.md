@@ -39,6 +39,11 @@ remain unchanged.
 - The easy half is below every baseline, so descriptor construction and
   association are still the bottleneck. The detector replacement remains
   deferred until that gap is understood.
+- Detector ablation with the same DINOv3 descriptor and matcher: SuperPoint
+  overall 0.250 / hard 0.050 / easy 0.450 / mean IoU 0.266 / 12.8 inliers; SIFT
+  overall 0.250 / hard 0.000 / easy 0.500 / mean IoU 0.245 / 8.0 inliers. They
+  share 8/40 solved pairs, each solves 2 the other misses, and both fail the
+  same 28. Swapping detectors does not fix the pipeline.
 
 ## Model definition
 
