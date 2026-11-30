@@ -293,11 +293,18 @@ Recall never reaches the next interpolation threshold, so the curve collapses
 to a single early precision point. Hit rate and IoU are the honest numbers
 there; AP should not be used to rank these runs.
 
-### Latency
+### Latency and cost
 
 OSID runs at 152 ms p50 on Flickr, 197 ms on HPatches, 179–242 ms on RPC/PRW.
 That is between the SIFT/LightGlue-speed methods and FlexGlue/RoMa. Peak GPU
 memory is about 950 MiB, far below dense matchers.
+
+![Week 4 cost card: weights, latency, and peak GPU memory](images/week4/week4_cost.png)
+
+*OSID is 348 MB of fp32 weights, 152 ms p50, and 953 MiB peak. It is 39% smaller
+and 1.9x faster than FlexGlue, and 11x faster than RoMa at 68% of its AP. It
+also has the lowest peak GPU memory of the six learned matchers. The lightweight
+sparse models remain smaller and faster; the trade is accuracy and no training.*
 
 ## 7. Negative result: the learned boundary model
 

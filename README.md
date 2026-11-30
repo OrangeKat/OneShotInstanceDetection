@@ -104,6 +104,9 @@ What stands out:
 - The project's pipeline is third on Flickr AP and has the second-lowest
   false-positive rate among the learned matchers, but its fixed rejection
   thresholds do not transfer to RPC or PRW.
+- OSID is 348 MB of fp32 weights at 152 ms p50 on Flickr: 39% smaller and
+  1.9x faster than FlexGlue, and 11x faster than RoMa at 68% of its AP. It also
+  has the lowest peak GPU memory of the six learned matchers.
 
 On the 200-query PRW subset, RoMa is the only matcher with a real hit rate
 (11.5%), but it predicts a box on all 1,000 negative pairs, so AP@0.5 stalls at
