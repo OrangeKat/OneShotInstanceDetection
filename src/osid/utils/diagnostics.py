@@ -142,6 +142,8 @@ def failure_stage(
     """
     if not gt_boxes:
         return "false_positive" if box is not None else "true_negative"
+    if match.telemetry.get("accepted") is False:
+        return "no_prediction"
     if match.match_count == 0:
         return "no_matches"
     if match.match_count < 4:

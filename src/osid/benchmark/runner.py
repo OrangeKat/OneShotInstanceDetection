@@ -41,7 +41,8 @@ def run_benchmark(
         start = time.perf_counter()
         match = matcher.match(reference, query)
         latency_ms = (time.perf_counter() - start) * 1000.0
-        box = predicted_box(match, reference.shape[:2])
+        accepted = match.telemetry.get("accepted", True)
+        box = predicted_box(match, reference.shape[:2]) if accepted else None
         best_iou = (
             max(box_iou(box, gt) for gt in sample.query_boxes)
             if box is not None and sample.query_boxes

@@ -68,12 +68,11 @@ class BenchmarkAdapter(FeatureMatcher):
         if result.inlier_mask is None:
             matches: tuple[tuple[int, int], ...] = ()
             scores: tuple[float, ...] = ()
-            inlier_mask = None
         else:
             keep = np.flatnonzero(np.asarray(result.inlier_mask, dtype=bool))
             matches = tuple(result.matches[int(index)] for index in keep)
             scores = tuple(result.scores[int(index)] for index in keep)
-            inlier_mask = np.ones(len(matches), dtype=bool)
+        inlier_mask = np.ones(len(matches), dtype=bool)
         return MatchResult(
             keypoints0=result.keypoints0,
             keypoints1=result.keypoints1,
