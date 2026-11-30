@@ -411,5 +411,5 @@ Artifacts:
 
 - `outputs/osid/{flickrlogos32,rpc,prw,hpatches}/results.{json,md}`
 - `outputs/osid-noreject/{rpc,prw-q200}/results.{json,md}`
-- `local_files/osid-full-comparison.md` and
-  `local_files/osid-noreject-rpc-prw.md` (private, not committed)
+- `local_files/week4/comparison/osid-full-comparison.md` and
+  `local_files/week4/comparison/osid-noreject-rpc-prw.md` (private, not committed)
