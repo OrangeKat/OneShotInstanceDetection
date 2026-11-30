@@ -156,6 +156,12 @@ All box numbers below apply the pipeline's rejection policy unless a row says
 otherwise. Flickr baselines use the chosen-reference manifest (the same one the
 pipeline ran on). HPatches uses the post-fix RoMa balanced-sampling run.
 
+![Week 4 scorecard: OSID against the eight baselines](images/week4/week4_scorecard.png)
+
+*The same pairs and protocol for all nine models. OSID is third on Flickr AP,
+second on HPatches MMA and first on HPatches HEA, last on RPC, and fourth on the
+PRW subset. The RPC and PRW panels are the honest part of the result.*
+
 ### FlickrLogos-32
 
 | Model | Hit | AP@0.5 | IoU | FPR | p50 ms |
@@ -172,6 +178,12 @@ pipeline ran on). HPatches uses the post-fix RoMa balanced-sampling run.
 
 Stages over 2,528 pairs: 1,168 hit, 233 wrong box, 807 no prediction, 25 false
 positive, 295 true negative.
+
+![OSID on a FlickrLogos-32 pair: reference crop and query with 130 inlier matches](images/week4/week4_match_demo.png)
+
+*A correct pair, not a failure case: 130 RANSAC inlier correspondences and
+IoU 0.972 on a Shell logo query. The scorecard above shows where this does not
+hold.*
 
 ### HPatches
 

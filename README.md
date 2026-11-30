@@ -84,6 +84,11 @@ the evidence is weak; the baselines return a box for every pair. On PRW,
 AP@0.5 is 0.0909 for every OSID run because recall never reaches the next
 11-point threshold, so hit rate is reported instead.
 
+![Week 4 scorecard: OSID against the eight baselines](docs/devnotes/images/week4/week4_scorecard.png)
+
+*OSID is third on Flickr AP, second on HPatches MMA and first on HPatches HEA,
+last on RPC, and fourth on the PRW subset.*
+
 ![RoMa on a FlickrLogos-32 query: reference crop, query, matches, GT and prediction](docs/devnotes/images/week2/sample_result_roma.jpg)
 
 *Left: reference crop. Right: query image. Green box = GT, red box =
