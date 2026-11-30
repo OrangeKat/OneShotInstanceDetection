@@ -8,11 +8,13 @@ The reference defines the instance; no class label is required. The benchmark is
 training-free by default: released matcher weights, a fixed harness, and the same
 evaluation for every model.
 
-> **Status (November 2026).** Eight matchers are implemented and benchmarked on
-> all four datasets: FlickrLogos-32, RPC, HPatches, and a 200-query PRW subset.
-> Local matching collapses on full-frame person search — RoMa finds 11.5% of
-> positive queries but predicts a box on every negative pair — so Week 3 treats
-> person search as a verification problem rather than a matching one.
+> **Status (November 2026).** Nine matchers are implemented and benchmarked on
+> all four datasets, including the project's own training-free pipeline. The
+> pipeline is third on FlickrLogos-32 AP@0.5, second on HPatches MMA@3, and not
+> competitive on RPC or PRW. Local matching still collapses on full-frame person
+> search — RoMa finds 11.5% of positive queries but predicts a box on every
+> negative pair — so person search remains a verification problem rather than a
+> matching one.
 
 ## How it works
 
@@ -63,21 +65,24 @@ ratio test for classical matchers, RANSAC at 3 px, and native image coordinates.
 Columns are **not directly comparable** — FlickrLogos-32 and RPC are box AP@0.5
 (RPC is category-level), while HPatches is matcher validation (HEA@3).
 
-| Model | FlickrLogos-32 AP@0.5 | RPC AP@0.5 | HPatches HEA@3 | PRW AP@0.5 (200 q) |
+| Model | FlickrLogos-32 AP@0.5 | RPC AP@0.5 | HPatches HEA@3 | PRW hit (200 q) |
 |---|---:|---:|---:|---:|
-| RoMa | **0.656** | 0.361 | **0.841** | **0.056** |
-| FlexGlue | 0.484 | 0.366 | 0.791 | 0.010 |
-| LoFTR | 0.420 | 0.091 | 0.762 | 0.034 |
-| SuperPoint + LightGlue | 0.420 | 0.175 | 0.748 | 0.055 |
-| SIFT | 0.406 | **0.371** | 0.705 | 0.003 |
-| ALIKED + LightGlue | 0.332 | 0.208 | 0.778 | 0.014 |
-| AKAZE | 0.251 | 0.312 | 0.586 | 0.013 |
-| ORB | 0.237 | 0.299 | 0.529 | 0.000 |
+| RoMa | **0.770** | 0.361 | 0.841 | **0.115** |
+| FlexGlue | 0.585 | 0.366 | 0.791 | 0.003 |
+| **OSID (DINOv3)** | **0.521** | **0.091** | **0.855** | **0.004** |
+| SuperPoint + LightGlue | 0.509 | 0.175 | 0.748 | 0.009 |
+| LoFTR | 0.508 | 0.091 | 0.762 | 0.0115 |
+| SIFT | 0.482 | **0.371** | 0.705 | 0.001 |
+| ALIKED + LightGlue | 0.424 | 0.208 | 0.778 | 0.003 |
+| AKAZE | 0.315 | 0.312 | 0.586 | 0.000 |
+| ORB | 0.245 | 0.299 | 0.529 | 0.000 |
 
-Rows are sorted by FlickrLogos-32 AP. The HPatches RoMa row uses the post-fix
-balanced-sampling rerun. The PRW column is a 200-query subset; the full
-73,120-pair manifest was not run, because the subset already establishes the
-failure mode.
+Rows are sorted by FlickrLogos-32 AP. Flickr numbers use the chosen-reference
+manifest from Week 3. The HPatches RoMa row uses the post-fix balanced-sampling
+rerun. OSID applies its training-free rejection policy and returns no box when
+the evidence is weak; the baselines return a box for every pair. On PRW,
+AP@0.5 is 0.0909 for every OSID run because recall never reaches the next
+11-point threshold, so hit rate is reported instead.
 
 ![RoMa on a FlickrLogos-32 query: reference crop, query, matches, GT and prediction](docs/devnotes/images/week2/sample_result_roma.jpg)
 
@@ -91,6 +96,9 @@ What stands out:
 - FlexGlue is close behind at a fraction of the cost.
 - Classical SIFT remains competitive on category-level RPC.
 - The learned sparse models lead HPatches but not the retail data.
+- The project's pipeline is third on Flickr AP and has the second-lowest
+  false-positive rate among the learned matchers, but its fixed rejection
+  thresholds do not transfer to RPC or PRW.
 
 On the 200-query PRW subset, RoMa is the only matcher with a real hit rate
 (11.5%), but it predicts a box on all 1,000 negative pairs, so AP@0.5 stalls at
@@ -98,8 +106,10 @@ On the 200-query PRW subset, RoMa is the only matcher with a real hit rate
 reference person is absent: full-frame person search is outside the
 local-matching regime, and the fix is a verifier, not a better matcher.
 
-Full per-dataset tables and figures are in the
-[Week 2 devlog](docs/devnotes/week2-devnotes.md#5-final-results).
+Full per-dataset tables and figures for the baselines are in the
+[Week 2 devlog](docs/devnotes/week2-devnotes.md#5-final-results); the pipeline's
+ablations, telemetry, and rejection trade-off are in the
+[Week 4 devlog](docs/devnotes/week4-devnotes.md).
 
 ## Models
 
@@ -113,6 +123,7 @@ Full per-dataset tables and figures are in the
 | LoFTR | Dense | Kornia outdoor weights | Long side capped at 640 px |
 | RoMa v1 | Dense | Vendored official code | Balanced sampling, 560/864 resolution |
 | FlexGlue | Sparse-to-dense | Vendored official code | ALIKED detector, DINOv3 descriptor, 640 px cap |
+| OSID (DINOv3) | Sparse + frozen dense | This repo | SuperPoint + DINOv3 ViT-B/16, many-to-many, MAGSAC + rejection |
 
 Notes:
 
@@ -122,6 +133,9 @@ Notes:
 - RoMa and FlexGlue vendored code keeps its upstream license; LoFTR comes from
   Kornia.
 - Weights download on first use to `~/.cache/torch/hub/checkpoints`.
+- OSID keeps the DINOv3 backbone frozen and adds the detector, association,
+  robust geometry, and rejection stages; see
+  [`src/osid/model/README.md`](src/osid/model/README.md).
 
 ## Datasets
 
@@ -303,9 +317,13 @@ One devlog per week, kept in `docs/devnotes/` and summarized on LinkedIn.
   first baselines.
 - [Week 2](docs/devnotes/week2-devnotes.md) — full matcher suite, HPatches
   validation, per-dataset results, and diagnostics.
+- [Week 3](docs/devnotes/week3-devnotes.md) — model agreement, hard pairs,
+  reference-quality audit, reference replacement, pair inspector.
+- [Week 4](docs/devnotes/week4-devnotes.md) — training-free DINOv3 pipeline,
+  ablations, telemetry, four-dataset benchmark, and the rejection trade-off.
 
-Weekly states are tagged as `week-N`; `git checkout week-2` shows the project at
-the end of Week 2.
+Weekly states are tagged as `week-N`; `git checkout week-4` shows the project at
+the end of Week 4.
 
 ## References
 

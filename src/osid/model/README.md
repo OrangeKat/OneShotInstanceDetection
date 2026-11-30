@@ -89,3 +89,12 @@ candidate/inlier conversion before running the full dataset matrix.
 
 The detector is a frozen stand-in. The next model stage is replacing it with the
 project's own keypoint detector once the descriptor and matcher are measured.
+
+## Measured results
+
+The pipeline scores third on FlickrLogos-32 AP@0.5 (0.521), second on HPatches
+MMA@3 (0.909) and best on HPatches HEA@3 (0.855), but is not competitive on RPC
+or PRW. Rejection is a precision/recall dial: without it Flickr hit rises from
+0.529 to 0.566 while the false-positive rate rises from 0.078 to 0.994. The
+full tables, ablations, and the no-rejection RPC/PRW runs are in
+[`docs/devnotes/week4-devnotes.md`](../../../docs/devnotes/week4-devnotes.md).
